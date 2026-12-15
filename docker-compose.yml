@@ -1,0 +1,9 @@
+# Local infra for running against the Redis Streams bus and the Docker sandbox.
+services:
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+  sandbox-image:
+    build: { context: ., dockerfile: Dockerfile.sandbox }
+    image: remediator-sandbox:latest
+    command: ["true"]

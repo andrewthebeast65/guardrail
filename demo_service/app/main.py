@@ -1,0 +1,119 @@
+"""Checkout microservice monitored by the remediation platform."""
+import time
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from . import inventory, pricing, state
+from .errors import InvalidInput
+from .telemetry import TELEMETRY
+
+app = FastAPI(title="checkout-service")
+
+
+@app.middleware("http")
+async def telemetry_middleware(request: Request, call_next):
+    start = time.perf_counter()
+    body = None
+    if request.method in ("POST", "PUT", "PATCH"):
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+    try:
+        response = await call_next(request)
+        status = response.status_code
+    except Exception as exc:  # unhandled error -> 500 + captured trace
+        TELEMETRY.record_error(exc, request.method, request.url.path, body)
+        response = JSONResponse({"error": "internal_error"}, status_code=500)
+        status = 500
+    if not request.url.path.startswith("/internal"):
+        TELEMETRY.record(request.url.path, status, (time.perf_counter() - start) * 1000)
+    return response
+
+
+@app.exception_handler(InvalidInput)
+async def invalid_input_handler(_: Request, exc: InvalidInput):
+    return JSONResponse({"error": "invalid_input", "detail": str(exc)}, status_code=422)
+
+
+class Item(BaseModel):
+    sku: str
+    price_cents: int
+    qty: int
+
+
+class CheckoutRequest(BaseModel):
+    items: list[Item]
+    coupon: str | None = None
+
+
+@app.post("/checkout")
+def checkout(req: CheckoutRequest):
+    if state.DEPLOY["bad_release"]:
+        raise RuntimeError("config error: PAYMENT_GATEWAY_URL is not set")
+    items = [i.model_dump() for i in req.items]
+    reserved = inventory.reserve(items)
+    return {"reserved": reserved, **pricing.total(items, req.coupon)}
+
+
+@app.get("/health")
+def health():
+    if state.DEPLOY["bad_release"]:
+        return JSONResponse({"status": "degraded", "version": state.DEPLOY["version"]}, status_code=503)
+    return {"status": "ok", "version": state.DEPLOY["version"]}
+
+
+# ---- internal endpoints (metrics for the monitor, demo deploy controls) ----
+
+@app.get("/internal/metrics")
+def metrics():
+    return {**TELEMETRY.snapshot(), "version": state.DEPLOY["version"],
+            "previous_version": state.DEPLOY["previous_version"],
+            "deployed_at": state.DEPLOY["deployed_at"],
+            "healthy": not state.DEPLOY["bad_release"]}
+
+
+@app.get("/internal/errors")
+def errors(since: float = 0.0):
+    return TELEMETRY.recent_errors(since)
+
+
+class DeployRequest(BaseModel):
+    version: str
+    bad: bool = False
+
+
+@app.post("/internal/deploy")
+def deploy(req: DeployRequest):
+    state.DEPLOY.update(previous_version=state.DEPLOY["version"], version=req.version,
+                        deployed_at=time.time(), bad_release=req.bad)
+    if not req.bad:
+        state.KNOWN_GOOD.add(req.version)
+    TELEMETRY.reset()  # metrics are scoped to the running release
+    return state.DEPLOY
+
+
+class RollbackRequest(BaseModel):
+    to_version: str
+
+
+@app.post("/internal/rollback")
+def rollback(req: RollbackRequest):
+    if req.to_version not in state.KNOWN_GOOD:
+        return JSONResponse({"error": f"unknown or unhealthy version {req.to_version}"}, status_code=409)
+    state.DEPLOY.update(previous_version=state.DEPLOY["version"], version=req.to_version,
+                        deployed_at=time.time(), bad_release=False)
+    TELEMETRY.reset()
+    return state.DEPLOY
+
+
+class FaultRequest(BaseModel):
+    inventory_latency_ms: int = 0
+
+
+@app.post("/internal/faults")
+def faults(req: FaultRequest):
+    state.FAULTS.update(req.model_dump())
+    return state.FAULTS

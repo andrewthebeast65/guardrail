@@ -1,0 +1,60 @@
+# remediator
+
+An autonomous DevOps and incident remediation platform. A set of agents on an event bus
+watch a microservice, diagnose production anomalies (500s, latency spikes, failed
+deploys), reproduce bugs in a sandbox, and submit verified pull requests, all behind
+policy guardrails and human approval gates.
+
+```
+anomaly → incident → diagnosis → reproduce (must fail) → fix → verify (must pass)
+        → policy check → human approval → draft PR  (or rollback, or escalate)
+```
+
+## Quick start
+
+```bash
+pip install -e ".[dev]"
+pytest -q                                            # unit + end-to-end tests
+python -m remediator.demo --auto-approve --reasoner rules
+```
+
+The demo starts the checkout service and the platform, then breaks the service three ways:
+
+1. **Latent bug.** An unknown coupon makes `/checkout` return 500. The platform reproduces it with a
+   generated regression test, patches `app/pricing.py` to return 422 instead, verifies the full suite,
+   and (after approval) commits a `remediation/<incident>` branch with the fix and the test.
+2. **Bad deploy.** Release 1.5.0 fails health checks. The platform proposes a rollback to 1.4.0,
+   executes it after approval, and confirms recovery.
+3. **Latency.** The inventory database slows down. There is no safe code fix, so the incident is
+   escalated to a human with metrics attached.
+
+Run without `--auto-approve` to approve by hand through the control plane on port 8100:
+
+```bash
+curl localhost:8100/approvals
+curl -X POST localhost:8100/approvals/<id>/decision \
+     -H 'content-type: application/json' -d '{"approved": true, "approver": "you"}'
+```
+
+### Options
+
+| Flag | Effect |
+|---|---|
+| `--reasoner claude` | Use Claude (`claude-opus-5-5`) for diagnosis and fixes. Needs `ant auth login` or `ANTHROPIC_API_KEY`. `auto` picks Claude when credentials are present. |
+| `--redis redis://localhost:6379/0` | Use the Redis Streams bus (`docker compose up redis`). |
+| `--sandbox docker` | Run tests in a network-less container (`docker compose build sandbox-image`). |
+
+Set `GITHUB_TOKEN` and pass a `github_repo` to `build()` to open real draft PRs; otherwise PRs are
+written to `.remediator/prs/` in the target repo.
+
+## Layout
+
+```
+remediator/          platform: bus, policy, approvals, sandbox, reasoner, agents/, control-plane API
+demo_service/        the monitored checkout service and its own test suite
+policy.yaml          guardrails
+docs/                architecture and roadmap
+tests/               policy, bus (in-memory and Redis), and end-to-end pipeline tests
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

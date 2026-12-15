@@ -1,0 +1,29 @@
+# Guardrails for the remediation platform. Every agent action is checked against this file.
+autonomy: act_with_approval        # observe | propose | act_with_approval
+allowed_actions: [open_pr, rollback]
+forbidden_actions: [merge_pr, deploy, force_push, delete_branch, scale_down]
+approval_required: [open_pr, rollback]
+approval_timeout_s: 3600
+allow_bot_approvers: false          # the demo's --auto-approve flag overrides this, loudly
+
+repo:
+  allowed_paths: ["app/**"]
+  protected_paths: ["tests/**", "**/secrets*", "**/.env*", ".github/**", "infra/**"]
+  regression_test_dir: tests/regression
+
+patch:
+  max_files: 3
+  max_lines_changed: 40
+  forbidden_patterns: ["os.system", "subprocess", "eval(", "exec(", "__import__",
+                       "except Exception: pass", "pytest.mark.skip"]
+
+verification:
+  require_repro_fails_before: true
+  require_repro_passes_after: true
+  require_full_suite_pass: true
+  max_fix_attempts: 2
+
+rate_limits:
+  max_prs_per_hour: 3
+  max_open_incidents: 5
+  max_rollbacks_per_hour: 2

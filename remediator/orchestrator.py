@@ -1,0 +1,51 @@
+"""Wires the bus, guardrails and agents into one running platform."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .agents import (Context, DiagnosisAgent, FixAgent, GateAgent, MonitorAgent, PRAgent, ReproAgent,
+                     RollbackAgent, TriageAgent, VerifyAgent)
+from .agents.monitor import Thresholds
+from .approvals import ApprovalService
+from .audit import AuditLog
+from .bus import EventBus, InMemoryBus, RedisStreamsBus
+from .incidents import IncidentStore
+from .policy import Policy, PolicyEngine
+from .reasoner import Reasoner, make_reasoner
+from .sandbox import Sandbox
+from .service_client import ServiceClient
+
+
+@dataclass
+class Platform:
+    ctx: Context
+    monitor: MonitorAgent
+    agents: list
+
+    async def start(self, poll: bool = True) -> None:
+        for a in self.agents:
+            a.register()
+        await self.ctx.bus.start()
+        if poll:
+            self.monitor.start()
+
+    async def stop(self) -> None:
+        await self.monitor.stop()
+        await self.ctx.bus.stop()
+
+
+def build(service: ServiceClient, repo_root: str, policy: Policy | None = None, bus: EventBus | None = None,
+          reasoner: Reasoner | None = None, sandbox_runner: str = "local", redis_url: str | None = None,
+          audit_path: str | None = None, thresholds: Thresholds | None = None, poll_interval_s: float = 2.0,
+          github_repo: str | None = None) -> Platform:
+    policy = policy or Policy()
+    audit = AuditLog(audit_path)
+    if bus is None:
+        bus = RedisStreamsBus(redis_url, audit=audit) if redis_url else InMemoryBus(audit)
+    ctx = Context(bus=bus, policy=PolicyEngine(policy), incidents=IncidentStore(),
+                  approvals=ApprovalService(bus, policy), reasoner=reasoner or make_reasoner(),
+                  sandbox=Sandbox(repo_root, runner=sandbox_runner), service=service, repo_root=repo_root,
+                  github_repo=github_repo)
+    agents = [TriageAgent(ctx), DiagnosisAgent(ctx), ReproAgent(ctx), FixAgent(ctx), VerifyAgent(ctx),
+              GateAgent(ctx), PRAgent(ctx), RollbackAgent(ctx)]
+    return Platform(ctx=ctx, monitor=MonitorAgent(ctx, thresholds, poll_interval_s), agents=agents)

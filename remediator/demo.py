@@ -1,0 +1,169 @@
+"""End-to-end demo: run the checkout service, break it three ways, watch the platform respond.
+
+    python -m remediator.demo --auto-approve        # unattended
+    python -m remediator.demo                       # approve via the control-plane API
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import random
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+import uvicorn
+
+from .agents.monitor import Thresholds
+from .orchestrator import Platform, build
+from .policy import Policy
+from .reasoner import make_reasoner
+from .service_client import HttpServiceClient
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SERVICE_SRC = os.path.join(ROOT, "demo_service")
+
+
+def say(msg: str) -> None:
+    print(f"\033[1m[demo]\033[0m {msg}", flush=True)
+
+
+def prepare_repo(workdir: str) -> str:
+    """A git working copy of the service source: the 'repository' the platform patches."""
+    repo = os.path.join(workdir, "checkout-repo")
+    shutil.rmtree(repo, ignore_errors=True)
+    shutil.copytree(SERVICE_SRC, repo, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"],
+                 ["-c", "user.name=demo", "-c", "user.email=demo@example.com", "commit", "-q", "-m", "initial"]):
+        subprocess.run(["git", "-C", repo, *args], check=True)
+    return repo
+
+
+def serve(app, port: int) -> uvicorn.Server:
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.05)
+    return server
+
+
+def traffic(svc: HttpServiceClient, n: int, bad_coupon_ratio: float = 0.0, items: int = 1) -> None:
+    import urllib.error
+    for _ in range(n):
+        coupon = "WINTER25" if random.random() < bad_coupon_ratio else random.choice([None, "SAVE10"])
+        body = {"items": [{"sku": f"sku-{k}", "price_cents": 1999, "qty": 1} for k in range(items)],
+                "coupon": coupon}
+        try:
+            svc.post("/checkout", body)
+        except urllib.error.HTTPError:
+            pass
+
+
+async def wait_for(platform: Platform, pred, timeout: float = 60.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        for inc in platform.ctx.incidents.all():
+            if pred(inc):
+                return inc
+        await asyncio.sleep(0.2)
+    raise TimeoutError("demo step timed out")
+
+
+async def approve_when_requested(platform: Platform, incident_id: str, auto: bool, cp_port: int) -> None:
+    while True:
+        pending = [a for a in platform.ctx.approvals.pending() if a.incident_id == incident_id]
+        if pending:
+            break
+        await asyncio.sleep(0.2)
+    apr = pending[0]
+    say(f"approval requested: {apr.id} [{apr.action}] {apr.summary}")
+    if apr.action == "open_pr":
+        print(apr.details["diff"])
+    if auto:
+        say("--auto-approve: approving as 'demo-auto-approver' (never do this outside a demo)")
+        await platform.ctx.approvals.decide(apr.id, True, "demo-auto-approver", "demo", approver_is_bot=True)
+    else:
+        say("waiting for a human. Approve with:\n  curl -X POST localhost:%d/approvals/%s/decision "
+            "-H 'content-type: application/json' -d '{\"approved\": true, \"approver\": \"<you>\"}'"
+            % (cp_port, apr.id))
+
+
+async def main(args) -> None:
+    logging.basicConfig(level=logging.WARNING)
+    workdir = os.path.abspath(args.workdir)
+    os.makedirs(workdir, exist_ok=True)
+    repo = prepare_repo(workdir)
+
+    sys.path.insert(0, SERVICE_SRC)
+    from app.main import app as service_app  # the "deployed" service
+
+    serve(service_app, args.port)
+    svc = HttpServiceClient(f"http://127.0.0.1:{args.port}")
+    policy = Policy.load(os.path.join(ROOT, "policy.yaml"))
+    if args.auto_approve:
+        policy.allow_bot_approvers = True
+    platform = build(svc, repo, policy=policy, reasoner=make_reasoner(args.reasoner),
+                     redis_url=args.redis, audit_path=os.path.join(workdir, "audit.jsonl"),
+                     sandbox_runner=args.sandbox, poll_interval_s=1.0,
+                     thresholds=Thresholds(min_requests=10, error_rate=0.05, p95_ms=400, cooldown_s=20))
+    from .api import create_app
+    serve(create_app(platform), args.control_port)
+    await platform.start()
+    say(f"service :{args.port}, control plane :{args.control_port}, reasoner={platform.ctx.reasoner.name}, "
+        f"bus={type(platform.ctx.bus).__name__}, sandbox={args.sandbox}")
+
+    # 1. latent code bug -> reproduce, fix, verify, PR
+    say("scenario 1: marketing launched coupon WINTER25, which the service does not know")
+    await asyncio.to_thread(traffic, svc, 40, 0.3)
+    inc = await wait_for(platform, lambda i: i.kind == "error_spike")
+    await approve_when_requested(platform, inc.id, args.auto_approve, args.control_port)
+    inc = await wait_for(platform, lambda i: i.id == inc.id and i.state in ("pr_opened", "escalated"),
+                         timeout=args.approval_timeout)
+    say(f"{inc.id} -> {inc.state}: {json.dumps(inc.timeline[-1], default=str)}")
+
+    # 2. bad deploy -> rollback
+    say("scenario 2: release 1.5.0 ships with a missing config value")
+    await asyncio.to_thread(svc.post, "/internal/deploy", {"version": "1.5.0", "bad": True})
+    await asyncio.to_thread(traffic, svc, 15)
+    inc2 = await wait_for(platform, lambda i: i.kind == "deploy_regression")
+    await approve_when_requested(platform, inc2.id, args.auto_approve, args.control_port)
+    inc2 = await wait_for(platform, lambda i: i.id == inc2.id and i.state in ("mitigated", "escalated"),
+                          timeout=args.approval_timeout)
+    say(f"{inc2.id} -> {inc2.state}")
+
+    # 3. latency with no code-level signature -> escalate to a human with context
+    say("scenario 3: inventory database slows down")
+    await asyncio.to_thread(svc.post, "/internal/faults", {"inventory_latency_ms": 120})
+    await asyncio.to_thread(traffic, svc, 12, 0.0, 4)
+    inc3 = await wait_for(platform, lambda i: i.kind == "latency_spike" and i.state == "escalated")
+    say(f"{inc3.id} -> escalated: {inc3.timeline[-1].get('reason')}")
+    await asyncio.to_thread(svc.post, "/internal/faults", {"inventory_latency_ms": 0})
+
+    await platform.stop()
+    say("incidents:")
+    for i in platform.ctx.incidents.all():
+        print(f"  {i.id} {i.severity} {i.kind:18} {i.state}")
+    say(f"audit log: {os.path.join(workdir, 'audit.jsonl')}")
+    say(f"PR branches: {subprocess.run(['git', '-C', repo, 'branch', '--list', 'remediation/*'], capture_output=True, text=True).stdout.strip()}")
+
+
+def cli() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--auto-approve", action="store_true", help="approve gated actions automatically (demo only)")
+    p.add_argument("--reasoner", choices=["auto", "rules", "claude"], default="auto")
+    p.add_argument("--sandbox", choices=["local", "docker"], default="local")
+    p.add_argument("--redis", default=None, help="redis URL; omit for the in-memory bus")
+    p.add_argument("--workdir", default=".demo")
+    p.add_argument("--port", type=int, default=8099)
+    p.add_argument("--control-port", type=int, default=8100)
+    p.add_argument("--approval-timeout", type=float, default=600)
+    asyncio.run(main(p.parse_args()))
+
+
+if __name__ == "__main__":
+    cli()

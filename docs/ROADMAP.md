@@ -1,0 +1,27 @@
+# Roadmap
+
+Each item is a self-contained increment: code, tests, and docs together. Checked items are done.
+
+## v0.1 (scaffold)
+- [x] Demo checkout service with fault injection and telemetry endpoints
+- [x] Event bus: in-memory and Redis Streams, dead-letter topic, audit log
+- [x] Agents: monitor, triage, diagnosis, repro, fix, verify, gate, PR, rollback
+- [x] Policy engine and approval gate with control-plane API
+- [x] Local and Docker sandboxes
+- [x] Claude reasoner with rules fallback
+- [x] End-to-end demo and tests, CI workflow
+
+## Next
+- [ ] Persist incidents and approvals in Redis so the platform survives restarts
+- [ ] Prometheus `/metrics` exporter on the demo service and a Prometheus-backed monitor
+- [ ] EWMA / seasonal baseline anomaly detection instead of static thresholds
+- [ ] Latency diagnosis: per-span timings from OpenTelemetry, N+1 detection, rule-based fix
+- [ ] Rules: more fix signatures (None attribute access, ZeroDivisionError, missing dict key via .get)
+- [ ] Verify Docker sandbox end to end in CI
+- [ ] Slack/webhook notifier for approval requests and escalations
+- [ ] Web UI for incidents, timelines, diffs and one-click approve/deny
+- [ ] Canary analysis before declaring a rollback successful
+- [ ] Claude reasoner eval set: recorded incidents with expected diagnoses
+- [ ] Second demo service and cross-service correlation (dependency graph)
+- [ ] Kubernetes deployment (Helm chart) for the platform and demo service
+- [ ] Load generator scenarios and a recorded demo GIF for the README

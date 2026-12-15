@@ -1,0 +1,133 @@
+"""Policy guardrails. Every agent action and every patch passes through here."""
+from __future__ import annotations
+
+import fnmatch
+import os
+import time
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, Field
+
+from . import patching
+from .events import Patch
+
+
+class RepoPolicy(BaseModel):
+    allowed_paths: list[str] = ["app/**"]
+    protected_paths: list[str] = ["tests/**", "**/secrets*", "**/.env*", ".github/**", "infra/**"]
+    regression_test_dir: str = "tests/regression"
+
+
+class PatchPolicy(BaseModel):
+    max_files: int = 3
+    max_lines_changed: int = 40
+    forbidden_patterns: list[str] = ["os.system", "subprocess", "eval(", "exec(", "__import__",
+                                     "except Exception: pass", "pytest.mark.skip"]
+
+
+class VerificationPolicy(BaseModel):
+    require_repro_fails_before: bool = True
+    require_repro_passes_after: bool = True
+    require_full_suite_pass: bool = True
+    max_fix_attempts: int = 2
+
+
+class RateLimits(BaseModel):
+    max_prs_per_hour: int = 3
+    max_open_incidents: int = 5
+    max_rollbacks_per_hour: int = 2
+
+
+class Policy(BaseModel):
+    autonomy: Literal["observe", "propose", "act_with_approval"] = "act_with_approval"
+    allowed_actions: list[str] = ["open_pr", "rollback"]
+    forbidden_actions: list[str] = ["merge_pr", "deploy", "force_push", "delete_branch", "scale_down"]
+    approval_required: list[str] = ["open_pr", "rollback"]
+    approval_timeout_s: int = 3600
+    allow_bot_approvers: bool = False
+    repo: RepoPolicy = Field(default_factory=RepoPolicy)
+    patch: PatchPolicy = Field(default_factory=PatchPolicy)
+    verification: VerificationPolicy = Field(default_factory=VerificationPolicy)
+    rate_limits: RateLimits = Field(default_factory=RateLimits)
+
+    @classmethod
+    def load(cls, path: str) -> "Policy":
+        with open(path) as f:
+            return cls.model_validate(yaml.safe_load(f) or {})
+
+
+class Decision(BaseModel):
+    allowed: bool
+    requires_approval: bool = False
+    reasons: list[str] = []
+
+
+def _match(path: str, globs: list[str]) -> bool:
+    return any(fnmatch.fnmatch(path, g) for g in globs)
+
+
+class PolicyEngine:
+    def __init__(self, policy: Policy):
+        self.policy = policy
+        self._history: dict[str, list[float]] = {}
+
+    def check_patch(self, repo_root: str, patch: Patch) -> Decision:
+        p, reasons = self.policy, []
+        if not patch.edits:
+            reasons.append("patch is empty")
+        files = {e.path for e in patch.edits}
+        if len(files) > p.patch.max_files:
+            reasons.append(f"touches {len(files)} files, limit {p.patch.max_files}")
+        for e in patch.edits:
+            if _match(e.path, p.repo.protected_paths):
+                reasons.append(f"{e.path} is protected")
+            elif not _match(e.path, p.repo.allowed_paths):
+                reasons.append(f"{e.path} is outside allowed paths")
+            for pat in p.patch.forbidden_patterns:
+                if pat in e.replace and pat not in e.search:
+                    reasons.append(f"{e.path} introduces forbidden pattern {pat!r}")
+        try:
+            n = patching.lines_changed(repo_root, patch)
+            if n > p.patch.max_lines_changed:
+                reasons.append(f"{n} lines changed, limit {p.patch.max_lines_changed}")
+        except patching.PatchError as exc:
+            reasons.append(f"patch does not apply: {exc}")
+        return Decision(allowed=not reasons, reasons=reasons)
+
+    def check_regression_test(self, repo_root: str, rel_path: str) -> Decision:
+        """A regression test may only be added as a new file under the regression dir."""
+        reasons = []
+        if not rel_path.startswith(self.policy.repo.regression_test_dir.rstrip("/") + "/"):
+            reasons.append(f"regression test must live under {self.policy.repo.regression_test_dir}")
+        if os.path.exists(os.path.join(repo_root, rel_path)):
+            reasons.append(f"{rel_path} already exists; existing tests are never modified")
+        return Decision(allowed=not reasons, reasons=reasons)
+
+    def check_action(self, action: str, open_incidents: int = 0) -> Decision:
+        p, reasons = self.policy, []
+        if action in p.forbidden_actions:
+            reasons.append(f"action {action!r} is forbidden")
+        elif action not in p.allowed_actions:
+            reasons.append(f"action {action!r} is not in the allow list")
+        if p.autonomy == "observe":
+            reasons.append("autonomy is 'observe': no actions allowed")
+        limit = {"open_pr": p.rate_limits.max_prs_per_hour,
+                 "rollback": p.rate_limits.max_rollbacks_per_hour}.get(action)
+        if limit is not None and self._count_last_hour(action) >= limit:
+            reasons.append(f"rate limit: {limit} {action} per hour")
+        return Decision(allowed=not reasons, reasons=reasons,
+                        requires_approval=action in p.approval_required or p.autonomy == "propose")
+
+    def check_new_incident(self, open_incidents: int) -> Decision:
+        lim = self.policy.rate_limits.max_open_incidents
+        if open_incidents >= lim:
+            return Decision(allowed=False, reasons=[f"{open_incidents} open incidents, limit {lim}"])
+        return Decision(allowed=True)
+
+    def record(self, action: str) -> None:
+        self._history.setdefault(action, []).append(time.time())
+
+    def _count_last_hour(self, action: str) -> int:
+        cutoff = time.time() - 3600
+        return sum(1 for t in self._history.get(action, []) if t >= cutoff)
