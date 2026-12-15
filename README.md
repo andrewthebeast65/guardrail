@@ -1,6 +1,6 @@
-# remediator
+# guardrail
 
-An autonomous DevOps and incident remediation platform. A set of agents on an event bus
+Guardrail is an autonomous DevOps and incident remediation platform. A set of agents on an event bus
 watch a microservice, diagnose production anomalies (500s, latency spikes, failed
 deploys), reproduce bugs in a sandbox, and submit verified pull requests, all behind
 policy guardrails and human approval gates.
