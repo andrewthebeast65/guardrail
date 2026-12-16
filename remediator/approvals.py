@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from .bus import EventBus
 from .events import Event, Topics
 from .policy import Policy
+from .state import APPROVALS, StateBackend
 
 
 class ApprovalRequest(BaseModel):
@@ -30,16 +31,25 @@ class ApprovalError(Exception):
 
 
 class ApprovalService:
-    def __init__(self, bus: EventBus, policy: Policy):
+    def __init__(self, bus: EventBus, policy: Policy, backend: StateBackend | None = None):
         self.bus = bus
         self.policy = policy
+        self._backend = backend
         self._items: dict[str, ApprovalRequest] = {}
+        if backend is not None:
+            loaded = (ApprovalRequest.model_validate_json(d) for d in backend.load(APPROVALS).values())
+            self._items = {r.id: r for r in sorted(loaded, key=lambda r: r.created_at)}
+
+    def _save(self, req: ApprovalRequest) -> None:
+        if self._backend is not None:
+            self._backend.put(APPROVALS, req.id, req.model_dump_json())
 
     async def request(self, incident_id: str, action: str, summary: str, details: dict, source: str,
                       causation_id: str | None = None) -> ApprovalRequest:
         req = ApprovalRequest(incident_id=incident_id, action=action, summary=summary, details=details,
                               expires_at=time.time() + self.policy.approval_timeout_s)
         self._items[req.id] = req
+        self._save(req)
         await self.bus.publish(Event(topic=Topics.APPROVAL_REQUESTED, source=source, incident_id=incident_id,
                                      causation_id=causation_id, payload=req.model_dump()))
         return req
@@ -63,6 +73,7 @@ class ApprovalService:
             raise ApprovalError("policy requires a human approver")
         req.status = "approved" if approved else "denied"
         req.decided_by, req.reason = approver, reason
+        self._save(req)
         self.bus.audit.write("approval", id=req.id, action=req.action, status=req.status,
                              by=approver, bot=approver_is_bot, reason=reason)
         await self.bus.publish(Event(topic=Topics.APPROVAL_DECIDED, source="approval-gate",
@@ -74,3 +85,4 @@ class ApprovalService:
         for r in self._items.values():
             if r.status == "pending" and now > r.expires_at:
                 r.status = "expired"
+                self._save(r)

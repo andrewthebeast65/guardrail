@@ -17,11 +17,11 @@ class VerifyAgent(Agent):
         vpol = self.ctx.policy.policy.verification
         targets = [] if vpol.require_full_suite_pass else [test_path]
         result = await self.blocking(self.ctx.sandbox.run_tests, targets, {test_path: test_src}, patch)
-        inc.note("verification run", passed=result.passed, rc=result.returncode)
+        self.ctx.incidents.note(inc.id, "verification run", passed=result.passed, rc=result.returncode)
         if not result.passed:
             return await self.emit(Topics.FIX_REJECTED, inc.id, {"output": result.output, "patch": patch.model_dump()},
                                    event)
         diff = patching.unified_diff(self.ctx.repo_root, patch)
-        inc.context.update(patch=patch.model_dump(), diff=diff)
+        self.ctx.incidents.update_context(inc.id, patch=patch.model_dump(), diff=diff)
         await self.emit(Topics.FIX_VERIFIED, inc.id, {"patch": patch.model_dump(), "diff": diff,
                                                       "test_output": result.output[-3000:]}, event)

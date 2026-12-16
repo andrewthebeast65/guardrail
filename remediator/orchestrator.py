@@ -14,6 +14,7 @@ from .policy import Policy, PolicyEngine
 from .reasoner import Reasoner, make_reasoner
 from .sandbox import Sandbox
 from .service_client import ServiceClient
+from .state import RedisStateBackend, StateBackend
 
 
 @dataclass
@@ -37,13 +38,18 @@ class Platform:
 def build(service: ServiceClient, repo_root: str, policy: Policy | None = None, bus: EventBus | None = None,
           reasoner: Reasoner | None = None, sandbox_runner: str = "local", redis_url: str | None = None,
           audit_path: str | None = None, thresholds: Thresholds | None = None, poll_interval_s: float = 2.0,
-          github_repo: str | None = None) -> Platform:
+          github_repo: str | None = None, state: StateBackend | None = None,
+          redis_prefix: str = "remediator") -> Platform:
+    """Assemble a platform. With `redis_url`, both the bus and incident/approval state live in Redis
+    (unless `bus` or `state` are given explicitly), so a restart picks up where it left off."""
     policy = policy or Policy()
     audit = AuditLog(audit_path)
     if bus is None:
-        bus = RedisStreamsBus(redis_url, audit=audit) if redis_url else InMemoryBus(audit)
-    ctx = Context(bus=bus, policy=PolicyEngine(policy), incidents=IncidentStore(),
-                  approvals=ApprovalService(bus, policy), reasoner=reasoner or make_reasoner(),
+        bus = RedisStreamsBus(redis_url, audit=audit, prefix=redis_prefix) if redis_url else InMemoryBus(audit)
+    if state is None and redis_url:
+        state = RedisStateBackend(redis_url, prefix=redis_prefix)
+    ctx = Context(bus=bus, policy=PolicyEngine(policy), incidents=IncidentStore(state),
+                  approvals=ApprovalService(bus, policy, state), reasoner=reasoner or make_reasoner(),
                   sandbox=Sandbox(repo_root, runner=sandbox_runner), service=service, repo_root=repo_root,
                   github_repo=github_repo)
     agents = [TriageAgent(ctx), DiagnosisAgent(ctx), ReproAgent(ctx), FixAgent(ctx), VerifyAgent(ctx),

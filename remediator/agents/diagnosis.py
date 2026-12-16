@@ -14,9 +14,9 @@ class DiagnosisAgent(Agent):
         files = {f["file"] for e in inc.context.get("errors", []) for f in e.get("frames", [])}
         sources = self.read_sources(sorted(files))
         dx = await self.blocking(self.ctx.reasoner.diagnose, inc.model_dump(), sources)
-        inc.context["diagnosis"] = dx.model_dump()
-        inc.note("diagnosed", reasoner=self.ctx.reasoner.name, action=dx.recommended_action,
-                 confidence=dx.confidence)
+        self.ctx.incidents.update_context(inc.id, diagnosis=dx.model_dump())
+        self.ctx.incidents.note(inc.id, "diagnosed", reasoner=self.ctx.reasoner.name,
+                                action=dx.recommended_action, confidence=dx.confidence)
         await self.emit(Topics.DIAGNOSIS, inc.id, dx.model_dump(), event)
         if dx.recommended_action == "escalate":
             await self.escalate(inc.id, f"diagnosis: {dx.summary}", event)

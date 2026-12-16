@@ -35,7 +35,7 @@ class TriageAgent(Agent):
         sig = signature(p)
         existing = self.ctx.incidents.open_with_signature(sig)
         if existing:
-            existing.note("duplicate anomaly suppressed", event_id=event.event_id)
+            self.ctx.incidents.note(existing.id, "duplicate anomaly suppressed", event_id=event.event_id)
             return
         gate = self.ctx.policy.check_new_incident(self.ctx.incidents.open_count())
         if not gate.allowed:
@@ -44,5 +44,5 @@ class TriageAgent(Agent):
         inc = self.ctx.incidents.add(Incident(service=p["service"], kind=p["kind"], signature=sig,
                                               severity=severity(p),
                                               context={"metrics": p["metrics"], "errors": p.get("errors", [])}))
-        inc.note("opened", anomaly=event.event_id)
+        self.ctx.incidents.note(inc.id, "opened", anomaly=event.event_id)
         await self.emit(Topics.INCIDENT_OPENED, inc.id, inc.model_dump(), event)

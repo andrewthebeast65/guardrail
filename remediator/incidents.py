@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from .state import INCIDENTS, StateBackend
+
 State = Literal["open", "diagnosing", "reproducing", "fixing", "verifying", "awaiting_approval",
                 "mitigating", "pr_opened", "mitigated", "escalated", "resolved"]
 
@@ -35,12 +37,38 @@ CLOSED = {"mitigated", "resolved"}
 
 
 class IncidentStore:
-    def __init__(self):
+    """In-memory working set of incidents, written through to an optional durable backend.
+
+    Every mutation must go through the store (`add`, `transition`, `note`, `update_context`,
+    `save`) so the backend never lags behind what the agents see.
+    """
+
+    def __init__(self, backend: StateBackend | None = None):
+        self._backend = backend
         self._items: dict[str, Incident] = {}
+        if backend is not None:
+            loaded = (Incident.model_validate_json(doc) for doc in backend.load(INCIDENTS).values())
+            self._items = {i.id: i for i in sorted(loaded, key=lambda i: i.opened_at)}
+
+    def save(self, inc: Incident) -> Incident:
+        """Persist an incident after an in-place change."""
+        if self._backend is not None:
+            self._backend.put(INCIDENTS, inc.id, inc.model_dump_json())
+        return inc
 
     def add(self, inc: Incident) -> Incident:
         self._items[inc.id] = inc
-        return inc
+        return self.save(inc)
+
+    def note(self, incident_id: str, what: str, **data: Any) -> Incident:
+        inc = self._items[incident_id]
+        inc.note(what, **data)
+        return self.save(inc)
+
+    def update_context(self, incident_id: str, **values: Any) -> Incident:
+        inc = self._items[incident_id]
+        inc.context.update(values)
+        return self.save(inc)
 
     def get(self, incident_id: str) -> Incident:
         return self._items[incident_id]
@@ -59,4 +87,4 @@ class IncidentStore:
         inc = self._items[incident_id]
         inc.note(f"{inc.state} -> {state}", **data)
         inc.state = state
-        return inc
+        return self.save(inc)

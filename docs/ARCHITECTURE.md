@@ -38,6 +38,7 @@ in an append-only audit log.
 | Rollback | `agents/rollback.py` | Executes an approved rollback and checks the service recovered. |
 | Policy | `policy.py`, `policy.yaml` | Autonomy level, allowed and forbidden actions, editable paths, protected paths (tests, secrets, CI, infra), patch size, forbidden code patterns, rate limits. |
 | Sandbox | `sandbox.py` | `local`: temp copy, scrubbed env, dead proxy. `docker`: `--network none`, read-only root, CPU/memory/pid limits. |
+| State | `state.py`, `incidents.py`, `approvals.py` | Incidents and approval requests are kept in memory for agents and written through to a `StateBackend` on every change: a Redis hash per kind (`<prefix>:state:incidents`, `<prefix>:state:approvals`) when `redis_url` is set. On start the stores reload it, so a restart keeps open incidents, duplicate folding, and pending approvals that a human can still decide. One writer per prefix. |
 | Control plane | `api.py` | `GET /incidents`, `GET /approvals`, `POST /approvals/{id}/decision`, `GET /audit`. |
 | Demo service | `demo_service/` | FastAPI checkout API with a latent bug (unknown coupon → `KeyError` → 500), injectable inventory latency, and a bad-release toggle. |
 
@@ -56,6 +57,7 @@ in an append-only audit log.
 - The service exposes its own metrics and captured exceptions. In production this would be Prometheus plus a log/trace pipeline (Loki, Sentry, OpenTelemetry); the monitor talks to one small interface so it can be swapped.
 - The target repo is a local git working copy. PRs go to GitHub when `GITHUB_TOKEN` and a repo are configured, otherwise they are written as dry-run files.
 - Rollback calls the service's admin endpoint. In production this is Argo Rollouts, Kubernetes or the deploy system's API.
+- State is durable with Redis, but work that was mid-pipeline when the process died (e.g. an incident left in `diagnosing`) is not re-driven automatically yet; the incident and its timeline are kept for a human.
 - The rules engine only fixes known signatures (KeyError on a lookup table today). Everything else needs Claude or a human.
 
 ## Plan

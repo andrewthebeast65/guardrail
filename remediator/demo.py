@@ -108,7 +108,9 @@ async def main(args) -> None:
     if args.auto_approve:
         policy.allow_bot_approvers = True
     platform = build(svc, repo, policy=policy, reasoner=make_reasoner(args.reasoner),
-                     redis_url=args.redis, audit_path=os.path.join(workdir, "audit.jsonl"),
+                     # fresh Redis namespace per run so state from an earlier demo is not resumed
+                     redis_url=args.redis, redis_prefix=f"remediator-demo-{int(time.time())}",
+                     audit_path=os.path.join(workdir, "audit.jsonl"),
                      sandbox_runner=args.sandbox, poll_interval_s=1.0,
                      thresholds=Thresholds(min_requests=10, error_rate=0.05, p95_ms=400, cooldown_s=20))
     from .api import create_app
