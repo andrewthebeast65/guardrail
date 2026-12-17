@@ -13,7 +13,7 @@ Each item is a self-contained increment: code, tests, and docs together. Checked
 
 ## Next
 - [x] Persist incidents and approvals in Redis so the platform survives restarts
-- [ ] Re-drive in-flight work after a restart: stable Redis consumer names with XAUTOCLAIM, and resume incidents stuck mid-pipeline
+- [x] Re-drive in-flight work after a restart: stable Redis consumer names with XAUTOCLAIM, and resume incidents stuck mid-pipeline
 - [ ] Prometheus `/metrics` exporter on the demo service and a Prometheus-backed monitor
 - [ ] EWMA / seasonal baseline anomaly detection instead of static thresholds
 - [ ] Latency diagnosis: per-span timings from OpenTelemetry, N+1 detection, rule-based fix

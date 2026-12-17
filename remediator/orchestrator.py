@@ -1,7 +1,7 @@
 """Wires the bus, guardrails and agents into one running platform."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .agents import (Context, DiagnosisAgent, FixAgent, GateAgent, MonitorAgent, PRAgent, ReproAgent,
                      RollbackAgent, TriageAgent, VerifyAgent)
@@ -12,6 +12,7 @@ from .bus import EventBus, InMemoryBus, RedisStreamsBus
 from .incidents import IncidentStore
 from .policy import Policy, PolicyEngine
 from .reasoner import Reasoner, make_reasoner
+from .recovery import Resume, resume_incidents
 from .sandbox import Sandbox
 from .service_client import ServiceClient
 from .state import RedisStateBackend, StateBackend
@@ -22,11 +23,20 @@ class Platform:
     ctx: Context
     monitor: MonitorAgent
     agents: list
+    resumed: list[Resume] = field(default_factory=list)
 
-    async def start(self, poll: bool = True) -> None:
+    async def start(self, poll: bool = True, resume: bool | None = None) -> None:
+        """Start consuming. With `resume` (default: policy `recovery.resume_on_start`), incidents a
+        previous run left mid-pipeline are re-driven or escalated; see `recovery.py`."""
         for a in self.agents:
             a.register()
+        if resume is None:
+            resume = self.ctx.policy.policy.recovery.resume_on_start
+        # Ask the bus what it will re-deliver before it starts consuming, so nothing runs twice.
+        in_flight = await self.ctx.bus.in_flight_incidents() if resume else set()
         await self.ctx.bus.start()
+        if resume:
+            self.resumed = await resume_incidents(self.ctx, in_flight)
         if poll:
             self.monitor.start()
 

@@ -58,6 +58,11 @@ class ApprovalService:
         self._expire()
         return [r for r in self._items.values() if r.status == "pending"]
 
+    def for_incident(self, incident_id: str) -> list[ApprovalRequest]:
+        """All requests for an incident, oldest first."""
+        self._expire()
+        return [r for r in self._items.values() if r.incident_id == incident_id]
+
     def get(self, approval_id: str) -> ApprovalRequest:
         return self._items[approval_id]
 

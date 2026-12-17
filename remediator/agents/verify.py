@@ -22,6 +22,7 @@ class VerifyAgent(Agent):
             return await self.emit(Topics.FIX_REJECTED, inc.id, {"output": result.output, "patch": patch.model_dump()},
                                    event)
         diff = patching.unified_diff(self.ctx.repo_root, patch)
-        self.ctx.incidents.update_context(inc.id, patch=patch.model_dump(), diff=diff)
+        self.ctx.incidents.update_context(inc.id, patch=patch.model_dump(), diff=diff,
+                                         test_output=result.output[-3000:])
         await self.emit(Topics.FIX_VERIFIED, inc.id, {"patch": patch.model_dump(), "diff": diff,
                                                       "test_output": result.output[-3000:]}, event)

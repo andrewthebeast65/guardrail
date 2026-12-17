@@ -26,7 +26,7 @@ in an append-only audit log.
 
 | Component | File | Role |
 |---|---|---|
-| Event bus | `remediator/bus.py` | `InMemoryBus` (tests, demo) and `RedisStreamsBus` (XADD / XREADGROUP / XACK consumer groups, crash re-delivery). Failed handlers go to `bus.dead_letter`. |
+| Event bus | `remediator/bus.py` | `InMemoryBus` (tests, demo) and `RedisStreamsBus` (XADD / XREADGROUP / XACK consumer groups, at-least-once). Consumer names are stable across restarts (`REMEDIATOR_CONSUMER`, default the hostname), so a restarted process re-reads its own unacked messages; XAUTOCLAIM picks up messages a dead replica held past `claim_idle_ms`; a message delivered more than `max_deliveries` times is dead-lettered instead of crash-looping. Failed handlers go to `bus.dead_letter`. |
 | Monitor | `agents/monitor.py` | Polls `/internal/metrics`; thresholds on error rate, p95 latency, health; tags errors right after a deploy as `deploy_regression`. Cooldown per anomaly kind. |
 | Triage | `agents/triage.py` | Fingerprints anomalies (exception type + top frame, or version), folds duplicates into the open incident, sets severity, enforces the open-incident cap. |
 | Diagnosis | `agents/diagnosis.py`, `reasoner.py` | Claude (`claude-opus-5-5`, structured outputs, server-side refusal fallback) or the deterministic rules engine. Output: category, root cause, action, and a pytest repro. |
@@ -39,6 +39,7 @@ in an append-only audit log.
 | Policy | `policy.py`, `policy.yaml` | Autonomy level, allowed and forbidden actions, editable paths, protected paths (tests, secrets, CI, infra), patch size, forbidden code patterns, rate limits. |
 | Sandbox | `sandbox.py` | `local`: temp copy, scrubbed env, dead proxy. `docker`: `--network none`, read-only root, CPU/memory/pid limits. |
 | State | `state.py`, `incidents.py`, `approvals.py` | Incidents and approval requests are kept in memory for agents and written through to a `StateBackend` on every change: a Redis hash per kind (`<prefix>:state:incidents`, `<prefix>:state:approvals`) when `redis_url` is set. On start the stores reload it, so a restart keeps open incidents, duplicate folding, and pending approvals that a human can still decide. One writer per prefix. |
+| Recovery | `recovery.py` | On start, every non-terminal incident the bus is not already re-delivering is re-driven by publishing the event for its current stage (diagnose, reproduce, fix, verify, file approval). A pending approval is left alone. An approved action that did not finish, an expired approval, or a restart mid-rollback is escalated, never re-executed. At most `recovery.max_resumes` resumes per incident, then escalation. |
 | Control plane | `api.py` | `GET /incidents`, `GET /approvals`, `POST /approvals/{id}/decision`, `GET /audit`. |
 | Demo service | `demo_service/` | FastAPI checkout API with a latent bug (unknown coupon → `KeyError` → 500), injectable inventory latency, and a bad-release toggle. |
 
@@ -50,14 +51,15 @@ in an append-only audit log.
 4. A patch is only proposed after the regression test and the full suite pass in a fresh sandbox.
 5. Every outward action (PR, rollback) needs a recorded human approval; merges and deploys are forbidden outright.
 6. Policy is re-checked at execution time (rate limits can change while an approval waits).
-7. Everything is in the audit log, including who approved what.
+7. A restart never re-executes an approved action and never re-files a pending approval; interrupted actions go to a human, and automatic resumes are capped per incident.
+8. Everything is in the audit log, including who approved what.
 
 ## Assumptions (v1)
 
 - The service exposes its own metrics and captured exceptions. In production this would be Prometheus plus a log/trace pipeline (Loki, Sentry, OpenTelemetry); the monitor talks to one small interface so it can be swapped.
 - The target repo is a local git working copy. PRs go to GitHub when `GITHUB_TOKEN` and a repo are configured, otherwise they are written as dry-run files.
 - Rollback calls the service's admin endpoint. In production this is Argo Rollouts, Kubernetes or the deploy system's API.
-- State is durable with Redis, but work that was mid-pipeline when the process died (e.g. an incident left in `diagnosing`) is not re-driven automatically yet; the incident and its timeline are kept for a human.
+- Work that was mid-pipeline when the process died is resumed on start (see Recovery). Stages are re-run, not checkpointed inside: a fix stage interrupted halfway is run again and counts as another attempt.
 - The rules engine only fixes known signatures (KeyError on a lookup table today). Everything else needs Claude or a human.
 
 ## Plan

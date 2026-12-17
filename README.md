@@ -41,7 +41,7 @@ curl -X POST localhost:8100/approvals/<id>/decision \
 | Flag | Effect |
 |---|---|
 | `--reasoner claude` | Use Claude (`claude-opus-5-5`) for diagnosis and fixes. Needs `ant auth login` or `ANTHROPIC_API_KEY`. `auto` picks Claude when credentials are present. |
-| `--redis redis://localhost:6379/0` | Use the Redis Streams bus and keep incidents and approvals in Redis, so they survive a platform restart (`docker compose up redis`). |
+| `--redis redis://localhost:6379/0` | Use the Redis Streams bus and keep incidents and approvals in Redis, so they survive a platform restart (`docker compose up redis`). On restart, unacked events are re-delivered and incidents left mid-pipeline are resumed. |
 | `--sandbox docker` | Run tests in a network-less container (`docker compose build sandbox-image`). |
 
 Set `GITHUB_TOKEN` and pass a `github_repo` to `build()` to open real draft PRs; otherwise PRs are
@@ -54,7 +54,7 @@ remediator/          platform: bus, policy, approvals, sandbox, reasoner, agents
 demo_service/        the monitored checkout service and its own test suite
 policy.yaml          guardrails
 docs/                architecture and roadmap
-tests/               policy, bus and state (in-memory and Redis), and end-to-end pipeline tests
+tests/               policy, bus, state, restart recovery (in-memory and Redis), and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

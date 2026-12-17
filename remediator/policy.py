@@ -39,6 +39,11 @@ class RateLimits(BaseModel):
     max_rollbacks_per_hour: int = 2
 
 
+class RecoveryPolicy(BaseModel):
+    resume_on_start: bool = True
+    max_resumes: int = 2  # per incident; past this a restart escalates instead of re-driving
+
+
 class Policy(BaseModel):
     autonomy: Literal["observe", "propose", "act_with_approval"] = "act_with_approval"
     allowed_actions: list[str] = ["open_pr", "rollback"]
@@ -50,6 +55,7 @@ class Policy(BaseModel):
     patch: PatchPolicy = Field(default_factory=PatchPolicy)
     verification: VerificationPolicy = Field(default_factory=VerificationPolicy)
     rate_limits: RateLimits = Field(default_factory=RateLimits)
+    recovery: RecoveryPolicy = Field(default_factory=RecoveryPolicy)
 
     @classmethod
     def load(cls, path: str) -> "Policy":

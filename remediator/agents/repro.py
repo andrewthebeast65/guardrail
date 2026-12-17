@@ -21,7 +21,8 @@ class ReproAgent(Agent):
             return await self.escalate(inc.id, "; ".join(gate.reasons), event)
         result = await self.blocking(self.ctx.sandbox.run_tests, [test_path], {test_path: dx.repro_test})
         reproduced = result.tests_failed
-        self.ctx.incidents.update_context(inc.id, repro_test_path=test_path, repro_test=dx.repro_test)
+        self.ctx.incidents.update_context(inc.id, repro_test_path=test_path, repro_test=dx.repro_test,
+                                         repro_output=result.output[-4000:], repro_returncode=result.returncode)
         self.ctx.incidents.note(inc.id, "repro run", reproduced=reproduced, rc=result.returncode)
         payload = {"reproduced": reproduced, "test_path": test_path, "output": result.output,
                    "returncode": result.returncode}

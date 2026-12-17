@@ -31,5 +31,6 @@ class FixAgent(Agent):
             await self.emit(Topics.POLICY_VIOLATION, inc.id,
                             {"stage": "fix", "reasons": decision.reasons, "patch": patch.model_dump()}, event)
             return await self.escalate(inc.id, "patch blocked by policy: " + "; ".join(decision.reasons), event)
+        self.ctx.incidents.update_context(inc.id, proposed_patch=patch.model_dump())  # for restart recovery
         await self.emit(Topics.FIX_PROPOSED, inc.id, {"patch": patch.model_dump(), "attempt": inc.fix_attempts},
                         event)

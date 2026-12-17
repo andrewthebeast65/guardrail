@@ -27,3 +27,7 @@ rate_limits:
   max_prs_per_hour: 3
   max_open_incidents: 5
   max_rollbacks_per_hour: 2
+
+recovery:
+  resume_on_start: true             # re-drive incidents left mid-pipeline by a restart
+  max_resumes: 2                    # per incident; then escalate instead of looping on a crash
