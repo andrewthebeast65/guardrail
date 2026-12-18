@@ -20,6 +20,7 @@ import time
 import uvicorn
 
 from .agents.monitor import Thresholds
+from .metrics import PrometheusMetricsSource
 from .orchestrator import Platform, build
 from .policy import Policy
 from .reasoner import make_reasoner
@@ -107,17 +108,20 @@ async def main(args) -> None:
     policy = Policy.load(os.path.join(ROOT, "policy.yaml"))
     if args.auto_approve:
         policy.allow_bot_approvers = True
+    metrics = (PrometheusMetricsSource(args.prometheus, job=args.prometheus_job, window_s=30)
+               if args.prometheus else None)
     platform = build(svc, repo, policy=policy, reasoner=make_reasoner(args.reasoner),
                      # fresh Redis namespace per run so state from an earlier demo is not resumed
                      redis_url=args.redis, redis_prefix=f"remediator-demo-{int(time.time())}",
                      audit_path=os.path.join(workdir, "audit.jsonl"),
                      sandbox_runner=args.sandbox, poll_interval_s=1.0,
-                     thresholds=Thresholds(min_requests=10, error_rate=0.05, p95_ms=400, cooldown_s=20))
+                     thresholds=Thresholds(min_requests=10, error_rate=0.05, p95_ms=400, cooldown_s=20),
+                     metrics=metrics)
     from .api import create_app
     serve(create_app(platform), args.control_port)
     await platform.start()
     say(f"service :{args.port}, control plane :{args.control_port}, reasoner={platform.ctx.reasoner.name}, "
-        f"bus={type(platform.ctx.bus).__name__}, sandbox={args.sandbox}")
+        f"bus={type(platform.ctx.bus).__name__}, sandbox={args.sandbox}, metrics={platform.monitor.metrics.name}")
 
     # 1. latent code bug -> reproduce, fix, verify, PR
     say("scenario 1: marketing launched coupon WINTER25, which the service does not know")
@@ -160,6 +164,10 @@ def cli() -> None:
     p.add_argument("--reasoner", choices=["auto", "rules", "claude"], default="auto")
     p.add_argument("--sandbox", choices=["local", "docker"], default="local")
     p.add_argument("--redis", default=None, help="redis URL; omit for the in-memory bus")
+    p.add_argument("--prometheus", default=None, metavar="URL",
+                   help="read service health from this Prometheus server (e.g. http://localhost:9090) "
+                        "instead of the service's /internal/metrics")
+    p.add_argument("--prometheus-job", default="checkout", help="scrape job name of the service")
     p.add_argument("--workdir", default=".demo")
     p.add_argument("--port", type=int, default=8099)
     p.add_argument("--control-port", type=int, default=8100)

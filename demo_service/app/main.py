@@ -2,7 +2,7 @@
 import time
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from . import inventory, pricing, state
@@ -10,6 +10,7 @@ from .errors import InvalidInput
 from .telemetry import TELEMETRY
 
 app = FastAPI(title="checkout-service")
+UNMETERED = ("/internal", "/metrics")  # control and scrape traffic is not service traffic
 
 
 @app.middleware("http")
@@ -28,8 +29,10 @@ async def telemetry_middleware(request: Request, call_next):
         TELEMETRY.record_error(exc, request.method, request.url.path, body)
         response = JSONResponse({"error": "internal_error"}, status_code=500)
         status = 500
-    if not request.url.path.startswith("/internal"):
-        TELEMETRY.record(request.url.path, status, (time.perf_counter() - start) * 1000)
+    if not request.url.path.startswith(UNMETERED):
+        route = request.scope.get("route")
+        path = getattr(route, "path", None) or "<unmatched>"  # route template: bounded label set
+        TELEMETRY.record(path, status, (time.perf_counter() - start) * 1000, request.method)
     return response
 
 
@@ -63,6 +66,16 @@ def health():
     if state.DEPLOY["bad_release"]:
         return JSONResponse({"status": "degraded", "version": state.DEPLOY["version"]}, status_code=503)
     return {"status": "ok", "version": state.DEPLOY["version"]}
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def prometheus_metrics():
+    """Prometheus scrape endpoint (text exposition format 0.0.4)."""
+    body = TELEMETRY.prometheus_text(version=state.DEPLOY["version"],
+                                     previous_version=state.DEPLOY["previous_version"],
+                                     deployed_at=state.DEPLOY["deployed_at"],
+                                     healthy=not state.DEPLOY["bad_release"])
+    return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
 # ---- internal endpoints (metrics for the monitor, demo deploy controls) ----

@@ -1,8 +1,13 @@
-# Local infra for running against the Redis Streams bus and the Docker sandbox.
+# Local infra for running against the Redis Streams bus, Prometheus, and the Docker sandbox.
 services:
   redis:
     image: redis:7
     ports: ["6379:6379"]
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    # Host networking so it can scrape the demo service on 127.0.0.1:8099 (Linux).
+    network_mode: host
+    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
   sandbox-image:
     build: { context: ., dockerfile: Dockerfile.sandbox }
     image: remediator-sandbox:latest

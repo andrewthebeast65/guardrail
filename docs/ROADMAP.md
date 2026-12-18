@@ -14,7 +14,8 @@ Each item is a self-contained increment: code, tests, and docs together. Checked
 ## Next
 - [x] Persist incidents and approvals in Redis so the platform survives restarts
 - [x] Re-drive in-flight work after a restart: stable Redis consumer names with XAUTOCLAIM, and resume incidents stuck mid-pipeline
-- [ ] Prometheus `/metrics` exporter on the demo service and a Prometheus-backed monitor
+- [x] Prometheus `/metrics` exporter on the demo service and a Prometheus-backed monitor
+- [ ] Run the Prometheus-backed demo against a real Prometheus server in CI (today the PromQL is checked against a scraping fake)
 - [ ] EWMA / seasonal baseline anomaly detection instead of static thresholds
 - [ ] Latency diagnosis: per-span timings from OpenTelemetry, N+1 detection, rule-based fix
 - [ ] Rules: more fix signatures (None attribute access, ZeroDivisionError, missing dict key via .get)

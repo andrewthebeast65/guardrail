@@ -42,6 +42,7 @@ curl -X POST localhost:8100/approvals/<id>/decision \
 |---|---|
 | `--reasoner claude` | Use Claude (`claude-opus-5-5`) for diagnosis and fixes. Needs `ant auth login` or `ANTHROPIC_API_KEY`. `auto` picks Claude when credentials are present. |
 | `--redis redis://localhost:6379/0` | Use the Redis Streams bus and keep incidents and approvals in Redis, so they survive a platform restart (`docker compose up redis`). On restart, unacked events are re-delivered and incidents left mid-pipeline are resumed. |
+| `--prometheus http://localhost:9090` | Read service health from Prometheus with PromQL instead of the service's own `/internal/metrics`. `docker compose up prometheus` scrapes the demo service's `/metrics` every 2 s (`deploy/prometheus.yml`). `--prometheus-job` sets the scrape job name (default `checkout`). |
 | `--sandbox docker` | Run tests in a network-less container (`docker compose build sandbox-image`). |
 
 Set `GITHUB_TOKEN` and pass a `github_repo` to `build()` to open real draft PRs; otherwise PRs are
@@ -53,8 +54,9 @@ written to `.remediator/prs/` in the target repo.
 remediator/          platform: bus, policy, approvals, sandbox, reasoner, agents/, control-plane API
 demo_service/        the monitored checkout service and its own test suite
 policy.yaml          guardrails
+deploy/              Prometheus scrape config for docker compose
 docs/                architecture and roadmap
-tests/               policy, bus, state, restart recovery (in-memory and Redis), and end-to-end pipeline tests
+tests/               policy, bus, state, restart recovery (in-memory and Redis), Prometheus monitoring, and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

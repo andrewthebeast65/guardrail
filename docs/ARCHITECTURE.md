@@ -27,7 +27,7 @@ in an append-only audit log.
 | Component | File | Role |
 |---|---|---|
 | Event bus | `remediator/bus.py` | `InMemoryBus` (tests, demo) and `RedisStreamsBus` (XADD / XREADGROUP / XACK consumer groups, at-least-once). Consumer names are stable across restarts (`REMEDIATOR_CONSUMER`, default the hostname), so a restarted process re-reads its own unacked messages; XAUTOCLAIM picks up messages a dead replica held past `claim_idle_ms`; a message delivered more than `max_deliveries` times is dead-lettered instead of crash-looping. Failed handlers go to `bus.dead_letter`. |
-| Monitor | `agents/monitor.py` | Polls `/internal/metrics`; thresholds on error rate, p95 latency, health; tags errors right after a deploy as `deploy_regression`. Cooldown per anomaly kind. |
+| Monitor | `agents/monitor.py`, `metrics.py` | Polls a `MetricsSource`; thresholds on error rate, p95 latency, health; tags errors right after a deploy as `deploy_regression`. Cooldown per anomaly kind. Sources: `ServiceMetricsSource` (the service's `/internal/metrics` window) or `PrometheusMetricsSource` (PromQL over the Prometheus HTTP API: `increase(http_requests_total[w])`, 5xx share, `histogram_quantile` over `http_request_duration_seconds_bucket`, `app_healthy`, `app_build_info`). A scrape target that is down (`up == 0`) is reported as unhealthy; a Prometheus that cannot answer skips the poll instead of raising an anomaly. Captured exceptions always come from the service's error feed, and an unreachable feed does not suppress the anomaly. |
 | Triage | `agents/triage.py` | Fingerprints anomalies (exception type + top frame, or version), folds duplicates into the open incident, sets severity, enforces the open-incident cap. |
 | Diagnosis | `agents/diagnosis.py`, `reasoner.py` | Claude (`claude-opus-5-5`, structured outputs, server-side refusal fallback) or the deterministic rules engine. Output: category, root cause, action, and a pytest repro. |
 | Repro | `agents/repro.py` | Runs the repro test in a sandbox copy of the repo. It must fail before anything else happens. |
@@ -41,7 +41,7 @@ in an append-only audit log.
 | State | `state.py`, `incidents.py`, `approvals.py` | Incidents and approval requests are kept in memory for agents and written through to a `StateBackend` on every change: a Redis hash per kind (`<prefix>:state:incidents`, `<prefix>:state:approvals`) when `redis_url` is set. On start the stores reload it, so a restart keeps open incidents, duplicate folding, and pending approvals that a human can still decide. One writer per prefix. |
 | Recovery | `recovery.py` | On start, every non-terminal incident the bus is not already re-delivering is re-driven by publishing the event for its current stage (diagnose, reproduce, fix, verify, file approval). A pending approval is left alone. An approved action that did not finish, an expired approval, or a restart mid-rollback is escalated, never re-executed. At most `recovery.max_resumes` resumes per incident, then escalation. |
 | Control plane | `api.py` | `GET /incidents`, `GET /approvals`, `POST /approvals/{id}/decision`, `GET /audit`. |
-| Demo service | `demo_service/` | FastAPI checkout API with a latent bug (unknown coupon → `KeyError` → 500), injectable inventory latency, and a bad-release toggle. |
+| Demo service | `demo_service/` | FastAPI checkout API with a latent bug (unknown coupon → `KeyError` → 500), injectable inventory latency, and a bad-release toggle. Exports Prometheus metrics on `/metrics`: `http_requests_total{method,path,code}`, `http_request_duration_seconds` histogram (route templates as `path`, so label cardinality is bounded), `app_build_info{version,previous_version}`, `app_deployed_at_seconds`, `app_healthy`. Counters restart on deploy, like a new process. |
 
 ## Guardrails, in order
 
@@ -56,7 +56,7 @@ in an append-only audit log.
 
 ## Assumptions (v1)
 
-- The service exposes its own metrics and captured exceptions. In production this would be Prometheus plus a log/trace pipeline (Loki, Sentry, OpenTelemetry); the monitor talks to one small interface so it can be swapped.
+- Metrics can come from Prometheus (`--prometheus`) or, with no infrastructure, from the service's own window. Captured exceptions still come from the service; in production that is a log/trace pipeline (Loki, Sentry, OpenTelemetry) behind the same small interface.
 - The target repo is a local git working copy. PRs go to GitHub when `GITHUB_TOKEN` and a repo are configured, otherwise they are written as dry-run files.
 - Rollback calls the service's admin endpoint. In production this is Argo Rollouts, Kubernetes or the deploy system's API.
 - Work that was mid-pipeline when the process died is resumed on start (see Recovery). Stages are re-run, not checkpointed inside: a fix stage interrupted halfway is run again and counts as another attempt.

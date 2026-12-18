@@ -1,0 +1,123 @@
+"""The /metrics endpoint: Prometheus text exposition format, cumulative counters and histogram."""
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import state
+from app.main import app
+from app.telemetry import BUCKETS_S, TELEMETRY
+
+SAMPLE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{.*\})?\s+(\S+)$")
+LABEL = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"')
+
+
+def parse(text):
+    """Minimal exposition parser: [(name, labels, value)], plus {name: type} from # TYPE lines."""
+    samples, types = [], {}
+    for line in text.splitlines():
+        if line.startswith("# TYPE "):
+            _, _, name, kind = line.split()
+            types[name] = kind
+            continue
+        if not line or line.startswith("#"):
+            continue
+        m = SAMPLE.match(line)
+        assert m, f"not a valid sample line: {line!r}"
+        labels = dict(LABEL.findall(m.group(2) or ""))
+        samples.append((m.group(1), labels, float(m.group(3))))
+    return samples, types
+
+
+def value(samples, name, **labels):
+    hits = [v for n, l, v in samples if n == name and all(l.get(k) == w for k, w in labels.items())]
+    assert len(hits) == 1, f"{name}{labels}: {hits}"
+    return hits[0]
+
+
+@pytest.fixture
+def client():
+    saved = dict(state.DEPLOY), dict(state.FAULTS), set(state.KNOWN_GOOD)
+    state.DEPLOY.update(version="1.4.0", previous_version=None, bad_release=False, deployed_at=1000.0)
+    state.FAULTS.update(inventory_latency_ms=0)
+    TELEMETRY.reset()
+    yield TestClient(app, raise_server_exceptions=False)
+    state.DEPLOY.update(saved[0])
+    state.FAULTS.update(saved[1])
+    state.KNOWN_GOOD.clear()
+    state.KNOWN_GOOD.update(saved[2])
+    TELEMETRY.reset()
+
+
+def checkout(client, qty=1):
+    return client.post("/checkout", json={"items": [{"sku": "a", "price_cents": 100, "qty": qty}]})
+
+
+def test_exposition_format_and_counters(client):
+    for _ in range(3):
+        checkout(client)
+    checkout(client, qty=0)  # invalid input -> 422
+    client.get("/health")
+    resp = client.get("/metrics")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/plain; version=0.0.4")
+    samples, types = parse(resp.text)
+    assert types == {"http_requests_total": "counter", "http_request_duration_seconds": "histogram",
+                     "app_build_info": "gauge", "app_deployed_at_seconds": "gauge", "app_healthy": "gauge"}
+    assert value(samples, "http_requests_total", method="POST", path="/checkout", code="200") == 3
+    assert value(samples, "http_requests_total", method="POST", path="/checkout", code="422") == 1
+    assert value(samples, "http_requests_total", method="GET", path="/health", code="200") == 1
+    assert value(samples, "app_build_info", version="1.4.0") == 1
+    assert value(samples, "app_deployed_at_seconds") == 1000.0
+    assert value(samples, "app_healthy") == 1
+
+
+def test_histogram_is_cumulative_and_consistent(client):
+    state.FAULTS.update(inventory_latency_ms=30)
+    for _ in range(4):
+        checkout(client)
+    samples, _ = parse(client.get("/metrics").text)
+    buckets = [(l["le"], v) for n, l, v in samples
+               if n == "http_request_duration_seconds_bucket" and l["path"] == "/checkout"]
+    assert [le for le, _ in buckets] == [*(format(b, "g") for b in BUCKETS_S), "+Inf"]
+    counts = [v for _, v in buckets]
+    assert counts == sorted(counts), "bucket counts must be cumulative"
+    count = value(samples, "http_request_duration_seconds_count", path="/checkout")
+    assert counts[-1] == count == 4
+    assert value(samples, "http_request_duration_seconds_bucket", path="/checkout", le="0.025") == 0
+    assert value(samples, "http_request_duration_seconds_sum", path="/checkout") >= 4 * 0.030
+
+
+def test_scrape_and_control_traffic_is_not_metered(client):
+    client.get("/metrics")
+    client.get("/internal/metrics")
+    client.post("/internal/faults", json={"inventory_latency_ms": 0})
+    samples, _ = parse(client.get("/metrics").text)
+    assert not [s for s in samples if s[0] == "http_requests_total"]
+
+
+def test_unmatched_routes_share_one_label(client):
+    for path in ("/a", "/b/c", "/wp-login.php"):
+        client.get(path)
+    samples, _ = parse(client.get("/metrics").text)
+    assert value(samples, "http_requests_total", path="<unmatched>", code="404") == 3
+
+
+def test_deploy_resets_counters_and_reports_release(client):
+    checkout(client)
+    client.post("/internal/deploy", json={"version": "1.5.0", "bad": True})
+    samples, _ = parse(client.get("/metrics").text)
+    assert not [s for s in samples if s[0] == "http_requests_total"]
+    assert checkout(client).status_code == 500  # the bad release fails every checkout
+    samples, _ = parse(client.get("/metrics").text)
+    assert value(samples, "http_requests_total", path="/checkout", code="500") == 1
+    assert value(samples, "app_build_info", version="1.5.0", previous_version="1.4.0") == 1
+    assert value(samples, "app_healthy") == 0
+    assert value(samples, "app_deployed_at_seconds") > 1000.0
+
+
+def test_label_values_are_escaped(client):
+    state.DEPLOY.update(version='1.4.0-"rc"\\x\n')
+    samples, _ = parse(client.get("/metrics").text)
+    [(_, labels, _)] = [s for s in samples if s[0] == "app_build_info"]
+    assert labels["version"] == '1.4.0-\\"rc\\"\\\\x\\n'

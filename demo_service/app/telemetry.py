@@ -1,7 +1,13 @@
-"""In-process rolling-window telemetry.
+"""In-process telemetry.
 
-Stand-in for Prometheus metrics plus a log/trace pipeline: the monitor agent
-reads /internal/metrics and /internal/errors from it.
+Two views of the same requests:
+
+* a rolling window (``snapshot``) served as JSON on /internal/metrics, and
+* cumulative Prometheus counters and a latency histogram (``prometheus_text``)
+  served in the text exposition format on /metrics, for a Prometheus server to
+  scrape and the platform to query with PromQL.
+
+Captured exceptions (/internal/errors) stand in for a log/trace pipeline.
 """
 import collections
 import os
@@ -12,22 +18,50 @@ import traceback
 SERVICE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+# Latency histogram bucket upper bounds, in seconds (Prometheus client defaults).
+BUCKETS_S = (0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0)
+
+
+def _escape(value: str) -> str:
+    return str(value).replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
+
+
+def _labels(**kv) -> str:
+    return "{" + ",".join(f'{k}="{_escape(v)}"' for k, v in kv.items()) + "}"
+
+
+def _num(v: float) -> str:
+    return repr(float(v)) if v != int(v) else str(int(v))
+
+
 class Telemetry:
     def __init__(self, window_s: float = 30.0, max_errors: int = 50):
         self.window_s = window_s
         self._reqs: collections.deque = collections.deque()
         self._errors: collections.deque = collections.deque(maxlen=max_errors)
         self._lock = threading.Lock()
+        # Cumulative series for /metrics, keyed by (method, path, code) and (method, path).
+        self._count: dict[tuple[str, str, str], int] = {}
+        self._hist: dict[tuple[str, str], list] = {}  # [bucket counts..., sum_s, count]
 
     def _trim(self, now: float) -> None:
         while self._reqs and now - self._reqs[0][0] > self.window_s:
             self._reqs.popleft()
 
-    def record(self, path: str, status: int, duration_ms: float) -> None:
+    def record(self, path: str, status: int, duration_ms: float, method: str = "GET") -> None:
         now = time.time()
+        seconds = duration_ms / 1000.0
         with self._lock:
             self._reqs.append((now, path, status, duration_ms))
             self._trim(now)
+            key = (method, path, str(status))
+            self._count[key] = self._count.get(key, 0) + 1
+            h = self._hist.setdefault((method, path), [0] * len(BUCKETS_S) + [0.0, 0])
+            for i, le in enumerate(BUCKETS_S):
+                if seconds <= le:
+                    h[i] += 1
+            h[-2] += seconds
+            h[-1] += 1
 
     def record_error(self, exc: BaseException, method: str, path: str, body) -> None:
         frames = []
@@ -65,10 +99,45 @@ class Telemetry:
         with self._lock:
             return [e for e in self._errors if e["ts"] >= since]
 
+    def prometheus_text(self, version: str, previous_version: str | None, deployed_at: float,
+                        healthy: bool) -> str:
+        """Render cumulative metrics in the Prometheus text exposition format (0.0.4)."""
+        with self._lock:
+            counts = sorted(self._count.items())
+            hists = sorted((k, list(v)) for k, v in self._hist.items())
+        out = ["# HELP http_requests_total HTTP requests handled, by method, route and status code.",
+               "# TYPE http_requests_total counter"]
+        for (method, path, code), n in counts:
+            out.append(f"http_requests_total{_labels(method=method, path=path, code=code)} {n}")
+        out += ["# HELP http_request_duration_seconds HTTP request latency.",
+                "# TYPE http_request_duration_seconds histogram"]
+        for (method, path), h in hists:
+            for i, le in enumerate(BUCKETS_S):
+                out.append("http_request_duration_seconds_bucket"
+                           f"{_labels(method=method, path=path, le=_num(le))} {h[i]}")
+            out.append("http_request_duration_seconds_bucket"
+                       f"{_labels(method=method, path=path, le='+Inf')} {h[-1]}")
+            out.append(f"http_request_duration_seconds_sum{_labels(method=method, path=path)} {_num(round(h[-2], 6))}")
+            out.append(f"http_request_duration_seconds_count{_labels(method=method, path=path)} {h[-1]}")
+        out += ["# HELP app_build_info Running release; always 1.",
+                "# TYPE app_build_info gauge",
+                f"app_build_info{_labels(version=version, previous_version=previous_version or '')} 1",
+                "# HELP app_deployed_at_seconds Unix time the running release was deployed.",
+                "# TYPE app_deployed_at_seconds gauge",
+                f"app_deployed_at_seconds {_num(round(deployed_at, 3))}",
+                "# HELP app_healthy 1 if the service's own health check passes, else 0.",
+                "# TYPE app_healthy gauge",
+                f"app_healthy {int(bool(healthy))}"]
+        return "\n".join(out) + "\n"
+
     def reset(self) -> None:
+        """Forget everything. Called on deploy: like a fresh process, counters restart from zero,
+        which Prometheus' rate() and increase() treat as a counter reset."""
         with self._lock:
             self._reqs.clear()
             self._errors.clear()
+            self._count.clear()
+            self._hist.clear()
 
 
 TELEMETRY = Telemetry()

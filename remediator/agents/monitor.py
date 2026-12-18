@@ -1,4 +1,9 @@
-"""Polls service telemetry and emits anomalies."""
+"""Polls service health from a metrics source and emits anomalies.
+
+The metrics source is pluggable (see `remediator/metrics.py`): the service's own JSON window by
+default, or Prometheus. Captured exceptions always come from the service's error feed, which
+stands in for a log/trace pipeline.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -8,6 +13,7 @@ import time
 from pydantic import BaseModel
 
 from ..events import Topics
+from ..metrics import MetricsSource, MetricsUnavailable, ServiceMetricsSource
 from .base import Agent
 
 log = logging.getLogger(__name__)
@@ -24,9 +30,11 @@ class Thresholds(BaseModel):
 class MonitorAgent(Agent):
     name = "monitor"
 
-    def __init__(self, ctx, thresholds: Thresholds | None = None, interval_s: float = 2.0):
+    def __init__(self, ctx, thresholds: Thresholds | None = None, interval_s: float = 2.0,
+                 metrics: MetricsSource | None = None):
         super().__init__(ctx)
         self.t = thresholds or Thresholds()
+        self.metrics = metrics or ServiceMetricsSource(ctx.service)
         self.interval_s = interval_s
         self._last_fired: dict[str, float] = {}
         self._task: asyncio.Task | None = None
@@ -42,7 +50,12 @@ class MonitorAgent(Agent):
         return kinds
 
     async def check_once(self) -> list[str]:
-        m = await self.blocking(self.ctx.service.get, "/internal/metrics")
+        try:
+            m = await self.blocking(self.metrics.snapshot)
+        except MetricsUnavailable as exc:
+            # No data is not evidence of an incident: skip this poll rather than guess.
+            log.warning("monitor: metrics unavailable from %s: %s", self.metrics.name, exc)
+            return []
         fired = []
         now = time.time()
         for kind in self.evaluate(m):
@@ -51,11 +64,20 @@ class MonitorAgent(Agent):
             self._last_fired[kind] = now
             errors = []
             if kind in ("error_spike", "deploy_regression"):
-                errors = await self.blocking(self.ctx.service.get, f"/internal/errors?since={now - m['window_s']}")
+                errors = await self._recent_errors(now - m["window_s"])
             await self.emit(Topics.ANOMALY, None, {"service": self.ctx.service.name, "kind": kind,
                                                    "metrics": m, "errors": errors[-5:]})
             fired.append(kind)
         return fired
+
+    async def _recent_errors(self, since: float) -> list[dict]:
+        """Captured exceptions for the anomaly. If the service cannot be reached (it may be the
+        thing that is down), the anomaly still fires, just without stack traces."""
+        try:
+            return await self.blocking(self.ctx.service.get, f"/internal/errors?since={since}")
+        except Exception as exc:
+            log.warning("monitor: could not fetch captured errors: %s", exc)
+            return []
 
     async def _loop(self) -> None:
         while True:
