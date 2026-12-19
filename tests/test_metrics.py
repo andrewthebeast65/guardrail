@@ -2,8 +2,9 @@
 
 `FakePrometheus` scrapes the real demo service's /metrics and answers exactly the PromQL
 shapes `PrometheusMetricsSource` sends, with Prometheus semantics: `increase()` over the
-window is the delta between the oldest and newest scrape in it, and `histogram_quantile`
-interpolates linearly inside the bucket. So these tests check the exporter, the queries and
+window is the per-series delta between the oldest and newest scrape in it (a series missing
+from the oldest scrape has no baseline and contributes nothing, as in a real server), and
+`histogram_quantile` interpolates linearly inside the bucket. So these tests check the exporter, the queries and
 the snapshot mapping together, without a Prometheus server.
 """
 import asyncio
@@ -47,16 +48,20 @@ class FakePrometheus:
         self.scrapes = []  # list of samples, oldest first
         self.up = True
         self.queries = []
+        self.last_up_at = None  # time of the last successful scrape
 
-    def scrape(self):
+    def scrape(self, at=None):
         if self.up:
             self.scrapes.append(parse(self.service.get("/metrics").text))
+            self.last_up_at = at if at is not None else 1000.0 + len(self.scrapes)
 
     def _delta(self, name, pred=lambda labels: True):
-        def total(scrape):
-            return sum(v for n, l, v in scrape if n == name and pred(l))
-        old, new = self.scrapes[0], self.scrapes[-1]
-        return total(new) - total(old) if total(new) >= total(old) else total(new)  # counter reset
+        def series(scrape):
+            return {tuple(sorted(l.items())): v for n, l, v in scrape if n == name and pred(l)}
+        old, new = series(self.scrapes[0]), series(self.scrapes[-1])
+        # increase() needs two samples per series: one that only appears in the newest scrape
+        # counts as nothing. A drop means the counter reset, so the new value is the increase.
+        return sum((v - old[k] if v >= old[k] else v) for k, v in new.items() if k in old)
 
     def _quantile(self, q):
         les = sorted({l["le"] for n, l, _ in self.scrapes[-1] if n == "http_request_duration_seconds_bucket"},
@@ -81,6 +86,8 @@ class FakePrometheus:
         self.queries.append(query)
         assert f'job="{self.job}"' in query
         last = self.scrapes[-1] if self.scrapes else []
+        if query.startswith("max(timestamp(up{"):
+            return vector(({}, self.last_up_at)) if self.up and self.last_up_at else vector()
         if query.startswith("max(up{"):
             return vector(({}, 1 if self.up else 0)) if self.scrapes else vector()
         if not self.up:
@@ -188,6 +195,53 @@ def test_urllib_transport_reads_prometheus_error_bodies(monkeypatch):
     monkeypatch.setattr(src._opener, "open", raise_400)
     with pytest.raises(MetricsUnavailable, match="bad range"):
         src.snapshot()
+
+
+def test_burst_before_first_scrape_of_a_series_is_invisible(service, prom):
+    """Why the service declares its routes at zero: an undeclared series that first appears
+    mid-burst has no baseline, so Prometheus (and this fake) report no increase for it."""
+    for _ in range(12):
+        service.get("/no-such-route")  # 404s on an undeclared series
+    send(service, 12, coupon="WINTER25")  # 500s on the declared /checkout series
+    prom.scrape()
+    snap = source(prom).snapshot()
+    assert snap["requests"] == 12 and snap["errors"] == 12
+
+
+def test_wait_until_scraped_returns_once_a_fresh_scrape_lands(service, prom):
+    now = [2000.0]
+    scrapes_due = iter([None, None, 2001.5])
+
+    def fake_sleep(s):
+        now[0] += s
+        at = next(scrapes_due)
+        if at is not None:
+            prom.scrape(at=at)
+    src = source(prom)
+    assert src.wait_until_scraped(since=2000.0, timeout_s=10, poll_s=0.5,
+                                  clock=lambda: now[0], sleep=fake_sleep) == 2001.5
+    assert any(q.startswith('max(timestamp(up{job="checkout"} == 1))') for q in prom.queries)
+
+
+def test_wait_until_scraped_times_out_while_target_is_down(service, prom):
+    prom.up = False
+    now = [2000.0]
+
+    def fake_sleep(s):
+        now[0] += s
+    with pytest.raises(MetricsUnavailable, match="has not scraped"):
+        source(prom).wait_until_scraped(since=2000.0, timeout_s=3, poll_s=1,
+                                        clock=lambda: now[0], sleep=fake_sleep)
+
+
+def test_wait_until_scraped_ignores_scrapes_from_before_the_start(service, prom):
+    now = [5000.0]  # prom's baseline scrape is far older than this service start
+
+    def fake_sleep(s):
+        now[0] += s
+    with pytest.raises(MetricsUnavailable):
+        source(prom).wait_until_scraped(since=5000.0, timeout_s=1, poll_s=0.5,
+                                        clock=lambda: now[0], sleep=fake_sleep)
 
 
 def test_invalid_quantile_rejected():

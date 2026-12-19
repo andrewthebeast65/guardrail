@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -121,6 +122,30 @@ class PrometheusMetricsSource:
             deployed_at=self._scalar(q["deployed_at"]) or 0.0,
         )
         return snap
+
+    def wait_until_scraped(self, since: float, timeout_s: float = 30.0, poll_s: float = 0.5,
+                           clock: Callable[[], float] = time.time,
+                           sleep: Callable[[float], None] = time.sleep) -> float:
+        """Block until Prometheus has scraped the target successfully at or after `since`.
+
+        Call it after the service starts and before sending it traffic. Until that first scrape,
+        Prometheus still reports the target as down (or holds no samples at all), and
+        `increase()` has no zero baseline to measure the first requests from, so a burst that
+        lands before the first scrape is invisible. Returns the scrape's timestamp.
+        """
+        query = f'max(timestamp(up{{job="{self.job}"}} == 1))'
+        deadline = clock() + timeout_s
+        while True:
+            try:
+                ts = self._scalar(query)
+            except MetricsUnavailable:
+                ts = None
+            if ts is not None and ts >= since:
+                return ts
+            if clock() >= deadline:
+                raise MetricsUnavailable(f"Prometheus has not scraped job={self.job!r} "
+                                         f"since {since:.0f} (waited {timeout_s:.0f}s)")
+            sleep(poll_s)
 
     # -- HTTP API -----------------------------------------------------------------------------
 

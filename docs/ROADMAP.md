@@ -15,7 +15,8 @@ Each item is a self-contained increment: code, tests, and docs together. Checked
 - [x] Persist incidents and approvals in Redis so the platform survives restarts
 - [x] Re-drive in-flight work after a restart: stable Redis consumer names with XAUTOCLAIM, and resume incidents stuck mid-pipeline
 - [x] Prometheus `/metrics` exporter on the demo service and a Prometheus-backed monitor
-- [ ] Run the Prometheus-backed demo against a real Prometheus server in CI (today the PromQL is checked against a scraping fake)
+- [x] Run the Prometheus-backed demo against a real Prometheus server in CI (today the PromQL is checked against a scraping fake)
+- [ ] Scope Prometheus queries to the running release (or a shorter post-rollback window) so 5xx from a rolled-back release stop reading as a live `deploy_regression`, and export per-route breakdowns so latency diagnosis can name the slow endpoint
 - [ ] EWMA / seasonal baseline anomaly detection instead of static thresholds
 - [ ] Latency diagnosis: per-span timings from OpenTelemetry, N+1 detection, rule-based fix
 - [ ] Rules: more fix signatures (None attribute access, ZeroDivisionError, missing dict key via .get)

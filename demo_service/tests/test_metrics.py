@@ -93,7 +93,19 @@ def test_scrape_and_control_traffic_is_not_metered(client):
     client.get("/internal/metrics")
     client.post("/internal/faults", json={"inventory_latency_ms": 0})
     samples, _ = parse(client.get("/metrics").text)
-    assert not [s for s in samples if s[0] == "http_requests_total"]
+    requests = [s for s in samples if s[0] == "http_requests_total"]
+    assert requests and all(v == 0 for _, _, v in requests)
+    assert not [s for s in requests if s[1]["path"].startswith(("/internal", "/metrics"))]
+
+
+def test_declared_routes_are_exported_at_zero_before_traffic(client):
+    """increase() needs a zero sample before the first burst, or the burst reads as no change."""
+    samples, _ = parse(client.get("/metrics").text)
+    for code in ("200", "422", "500"):
+        assert value(samples, "http_requests_total", method="POST", path="/checkout", code=code) == 0
+    assert value(samples, "http_requests_total", method="GET", path="/health", code="503") == 0
+    assert value(samples, "http_request_duration_seconds_count", path="/checkout") == 0
+    assert value(samples, "http_request_duration_seconds_bucket", path="/checkout", le="+Inf") == 0
 
 
 def test_unmatched_routes_share_one_label(client):
@@ -107,7 +119,9 @@ def test_deploy_resets_counters_and_reports_release(client):
     checkout(client)
     client.post("/internal/deploy", json={"version": "1.5.0", "bad": True})
     samples, _ = parse(client.get("/metrics").text)
-    assert not [s for s in samples if s[0] == "http_requests_total"]
+    # counters restart from zero, but the declared series stay exported for increase()
+    assert value(samples, "http_requests_total", path="/checkout", code="200") == 0
+    assert value(samples, "http_requests_total", path="/checkout", code="500") == 0
     assert checkout(client).status_code == 500  # the bad release fails every checkout
     samples, _ = parse(client.get("/metrics").text)
     assert value(samples, "http_requests_total", path="/checkout", code="500") == 1

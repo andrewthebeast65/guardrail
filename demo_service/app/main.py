@@ -12,6 +12,11 @@ from .telemetry import TELEMETRY
 app = FastAPI(title="checkout-service")
 UNMETERED = ("/internal", "/metrics")  # control and scrape traffic is not service traffic
 
+# Export the routes the platform alerts on at zero from the start, so the first burst of
+# errors after a scrape is visible to PromQL increase() (see Telemetry.declare).
+TELEMETRY.declare("POST", "/checkout", ("200", "422", "500"))
+TELEMETRY.declare("GET", "/health", ("200", "503"))
+
 
 @app.middleware("http")
 async def telemetry_middleware(request: Request, call_next):

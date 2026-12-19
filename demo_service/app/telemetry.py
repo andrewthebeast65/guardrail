@@ -43,6 +43,26 @@ class Telemetry:
         # Cumulative series for /metrics, keyed by (method, path, code) and (method, path).
         self._count: dict[tuple[str, str, str], int] = {}
         self._hist: dict[tuple[str, str], list] = {}  # [bucket counts..., sum_s, count]
+        self._declared: dict[tuple[str, str], tuple[str, ...]] = {}  # (method, path) -> codes
+
+    def declare(self, method: str, path: str, codes: tuple[str, ...] = ("200", "500")) -> None:
+        """Export a route's series at zero before its first request.
+
+        Prometheus' ``increase()`` and ``rate()`` need two samples of a series. A counter that
+        first appears already at 12, because a burst of failures landed between two scrapes,
+        has no earlier sample to compare with, so the burst reads as an increase of zero and
+        the monitor never sees it. Declaring the codes we alert on (5xx above all) up front
+        gives every series a zero baseline; ``reset()`` keeps the declarations.
+        """
+        codes = tuple(str(c) for c in codes)
+        with self._lock:
+            self._declared[(method, path)] = codes
+            self._init_declared((method, path), codes)
+
+    def _init_declared(self, route: tuple[str, str], codes: tuple[str, ...]) -> None:
+        for code in codes:
+            self._count.setdefault((*route, code), 0)
+        self._hist.setdefault(route, [0] * len(BUCKETS_S) + [0.0, 0])
 
     def _trim(self, now: float) -> None:
         while self._reqs and now - self._reqs[0][0] > self.window_s:
@@ -132,12 +152,15 @@ class Telemetry:
 
     def reset(self) -> None:
         """Forget everything. Called on deploy: like a fresh process, counters restart from zero,
-        which Prometheus' rate() and increase() treat as a counter reset."""
+        which Prometheus' rate() and increase() treat as a counter reset. Declared routes are
+        exported again at zero, as a restarted process would."""
         with self._lock:
             self._reqs.clear()
             self._errors.clear()
             self._count.clear()
             self._hist.clear()
+            for route, codes in self._declared.items():
+                self._init_declared(route, codes)
 
 
 TELEMETRY = Telemetry()

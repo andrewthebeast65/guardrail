@@ -75,11 +75,17 @@ async def wait_for(platform: Platform, pred, timeout: float = 60.0):
     raise TimeoutError("demo step timed out")
 
 
-async def approve_when_requested(platform: Platform, incident_id: str, auto: bool, cp_port: int) -> None:
+async def approve_when_requested(platform: Platform, incident_id: str, auto: bool, cp_port: int,
+                                 timeout: float = 60.0) -> None:
+    end = time.time() + timeout
     while True:
         pending = [a for a in platform.ctx.approvals.pending() if a.incident_id == incident_id]
         if pending:
             break
+        if time.time() > end:
+            inc = platform.ctx.incidents.get(incident_id)
+            raise TimeoutError(f"{incident_id} never asked for approval "
+                               f"(state={inc.state})")
         await asyncio.sleep(0.2)
     apr = pending[0]
     say(f"approval requested: {apr.id} [{apr.action}] {apr.summary}")
@@ -103,6 +109,7 @@ async def main(args) -> None:
     sys.path.insert(0, SERVICE_SRC)
     from app.main import app as service_app  # the "deployed" service
 
+    started = time.time()
     serve(service_app, args.port)
     svc = HttpServiceClient(f"http://127.0.0.1:{args.port}")
     policy = Policy.load(os.path.join(ROOT, "policy.yaml"))
@@ -110,6 +117,11 @@ async def main(args) -> None:
         policy.allow_bot_approvers = True
     metrics = (PrometheusMetricsSource(args.prometheus, job=args.prometheus_job, window_s=30)
                if args.prometheus else None)
+    if metrics:
+        # Prometheus must see the fresh process (counters at zero) before any traffic, or the
+        # first burst has no baseline and the last scrape still says the target is down.
+        say(f"waiting for Prometheus at {args.prometheus} to scrape job={args.prometheus_job!r}")
+        await asyncio.to_thread(metrics.wait_until_scraped, started, 60.0)
     platform = build(svc, repo, policy=policy, reasoner=make_reasoner(args.reasoner),
                      # fresh Redis namespace per run so state from an earlier demo is not resumed
                      redis_url=args.redis, redis_prefix=f"remediator-demo-{int(time.time())}",
