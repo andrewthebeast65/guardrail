@@ -130,6 +130,31 @@ def test_deploy_resets_counters_and_reports_release(client):
     assert value(samples, "app_deployed_at_seconds") > 1000.0
 
 
+def test_request_series_carry_the_running_release(client):
+    """The version label lets PromQL scope traffic to the running release: after a rollback,
+    the bad release's 5xx stay on its own series."""
+    checkout(client)
+    samples, _ = parse(client.get("/metrics").text)
+    request_series = [l for n, l, _ in samples if n.startswith("http_")]
+    assert request_series and all(l["version"] == "1.4.0" for l in request_series)
+    client.post("/internal/deploy", json={"version": "1.5.0", "bad": True})
+    checkout(client)
+    samples, _ = parse(client.get("/metrics").text)
+    assert value(samples, "http_requests_total", version="1.5.0", path="/checkout", code="500") == 1
+    assert value(samples, "http_request_duration_seconds_count", version="1.5.0", path="/checkout") == 1
+    assert not [l for n, l, _ in samples if n.startswith("http_") and l["version"] != "1.5.0"]
+
+
+def test_internal_window_reports_per_route_p95(client):
+    state.FAULTS.update(inventory_latency_ms=40)
+    for _ in range(3):
+        checkout(client)
+    client.get("/health")
+    by_path = client.get("/internal/metrics").json()["by_path"]
+    assert by_path["/checkout"]["requests"] == 3 and by_path["/checkout"]["p95_ms"] >= 40
+    assert by_path["/health"]["p95_ms"] < by_path["/checkout"]["p95_ms"]
+
+
 def test_label_values_are_escaped(client):
     state.DEPLOY.update(version='1.4.0-"rc"\\x\n')
     samples, _ = parse(client.get("/metrics").text)

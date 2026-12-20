@@ -34,6 +34,11 @@ def _num(v: float) -> str:
     return repr(float(v)) if v != int(v) else str(int(v))
 
 
+def _p95(latencies_ms: list[float]) -> float:
+    lat = sorted(latencies_ms)
+    return round(lat[min(len(lat) - 1, int(len(lat) * 0.95))], 1) if lat else 0.0
+
+
 class Telemetry:
     def __init__(self, window_s: float = 30.0, max_errors: int = 50):
         self.window_s = window_s
@@ -104,16 +109,19 @@ class Telemetry:
             reqs = list(self._reqs)
         n = len(reqs)
         errors = sum(1 for r in reqs if r[2] >= 500)
-        lat = sorted(r[3] for r in reqs)
-        p95 = lat[min(n - 1, int(n * 0.95))] if n else 0.0
         by_path: dict = {}
+        latencies: dict[str, list[float]] = {}
         for _, p, s, d in reqs:
             e = by_path.setdefault(p, {"requests": 0, "errors": 0, "max_ms": 0.0})
             e["requests"] += 1
             e["errors"] += s >= 500
             e["max_ms"] = max(e["max_ms"], d)
+            latencies.setdefault(p, []).append(d)
+        for p, lat in latencies.items():
+            by_path[p]["p95_ms"] = _p95(lat)
         return {"window_s": self.window_s, "requests": n, "errors": errors,
-                "error_rate": errors / n if n else 0.0, "p95_ms": round(p95, 1), "by_path": by_path}
+                "error_rate": errors / n if n else 0.0, "p95_ms": _p95([r[3] for r in reqs]),
+                "by_path": by_path}
 
     def recent_errors(self, since: float = 0.0) -> list[dict]:
         with self._lock:
@@ -121,24 +129,30 @@ class Telemetry:
 
     def prometheus_text(self, version: str, previous_version: str | None, deployed_at: float,
                         healthy: bool) -> str:
-        """Render cumulative metrics in the Prometheus text exposition format (0.0.4)."""
+        """Render cumulative metrics in the Prometheus text exposition format (0.0.4).
+
+        Request series carry the running release as a ``version`` label. Counters restart on
+        every deploy anyway, but the label is what lets a PromQL query scope to the release that
+        is running now: after a rollback, the bad release's 5xx live on series with the bad
+        version, so they stop counting against the release that replaced them.
+        """
         with self._lock:
             counts = sorted(self._count.items())
             hists = sorted((k, list(v)) for k, v in self._hist.items())
-        out = ["# HELP http_requests_total HTTP requests handled, by method, route and status code.",
+        out = ["# HELP http_requests_total HTTP requests handled, by release, method, route and status code.",
                "# TYPE http_requests_total counter"]
         for (method, path, code), n in counts:
-            out.append(f"http_requests_total{_labels(method=method, path=path, code=code)} {n}")
+            out.append(f"http_requests_total{_labels(version=version, method=method, path=path, code=code)} {n}")
         out += ["# HELP http_request_duration_seconds HTTP request latency.",
                 "# TYPE http_request_duration_seconds histogram"]
         for (method, path), h in hists:
             for i, le in enumerate(BUCKETS_S):
                 out.append("http_request_duration_seconds_bucket"
-                           f"{_labels(method=method, path=path, le=_num(le))} {h[i]}")
+                           f"{_labels(version=version, method=method, path=path, le=_num(le))} {h[i]}")
             out.append("http_request_duration_seconds_bucket"
-                       f"{_labels(method=method, path=path, le='+Inf')} {h[-1]}")
-            out.append(f"http_request_duration_seconds_sum{_labels(method=method, path=path)} {_num(round(h[-2], 6))}")
-            out.append(f"http_request_duration_seconds_count{_labels(method=method, path=path)} {h[-1]}")
+                       f"{_labels(version=version, method=method, path=path, le='+Inf')} {h[-1]}")
+            out.append(f"http_request_duration_seconds_sum{_labels(version=version, method=method, path=path)} {_num(round(h[-2], 6))}")
+            out.append(f"http_request_duration_seconds_count{_labels(version=version, method=method, path=path)} {h[-1]}")
         out += ["# HELP app_build_info Running release; always 1.",
                 "# TYPE app_build_info gauge",
                 f"app_build_info{_labels(version=version, previous_version=previous_version or '')} 1",

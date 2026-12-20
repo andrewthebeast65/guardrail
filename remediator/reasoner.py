@@ -34,6 +34,16 @@ def _top_error(incident: dict[str, Any]) -> dict[str, Any] | None:
     return errors[-1] if errors else None
 
 
+def _slowest_route(by_path: dict[str, dict[str, Any]]) -> str:
+    """The route with the worst p95 latency (max latency for sources without per-route p95)."""
+    busy = {p: s for p, s in by_path.items() if s.get("requests")}
+    if not busy:
+        return "unknown endpoint"
+    stat = "p95_ms" if all("p95_ms" in s for s in busy.values()) else "max_ms"
+    path, stats = max(busy.items(), key=lambda kv: kv[1].get(stat, 0.0))
+    return f"{path} ({stat[:-3]} {stats.get(stat, 0.0):g} ms)"
+
+
 def _repro_test(incident_id: str, request: dict[str, Any]) -> str:
     name = re.sub(r"\W", "_", incident_id)
     return textwrap.dedent(f'''\
@@ -66,8 +76,7 @@ class RuleReasoner:
                              suspected_files=[], confidence=0.8, recommended_action="rollback")
         if kind == "latency_spike":
             m = ctx.get("metrics", {})
-            slow = sorted(m.get("by_path", {}).items(), key=lambda kv: -kv[1]["max_ms"])[:1]
-            where = slow[0][0] if slow else "unknown endpoint"
+            where = _slowest_route(m.get("by_path") or {})
             return Diagnosis(category="latency", summary=f"p95 latency {m.get('p95_ms')} ms, worst on {where}.",
                              root_cause="No error signature; needs profiling. Rules engine has no latency fixes.",
                              suspected_files=[], confidence=0.3, recommended_action="escalate")

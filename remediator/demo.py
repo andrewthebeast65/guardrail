@@ -129,6 +129,12 @@ async def main(args) -> None:
                      sandbox_runner=args.sandbox, poll_interval_s=1.0,
                      thresholds=Thresholds(min_requests=10, error_rate=0.05, p95_ms=400, cooldown_s=20),
                      metrics=metrics)
+    async def release_scraped() -> None:
+        """With Prometheus, wait for its first scrape of a new release before sending traffic:
+        the monitor scopes queries to the running release, whose series need a zero sample."""
+        if metrics:
+            await asyncio.to_thread(metrics.wait_until_scraped, time.time(), 30.0)
+
     from .api import create_app
     serve(create_app(platform), args.control_port)
     await platform.start()
@@ -147,6 +153,7 @@ async def main(args) -> None:
     # 2. bad deploy -> rollback
     say("scenario 2: release 1.5.0 ships with a missing config value")
     await asyncio.to_thread(svc.post, "/internal/deploy", {"version": "1.5.0", "bad": True})
+    await release_scraped()
     await asyncio.to_thread(traffic, svc, 15)
     inc2 = await wait_for(platform, lambda i: i.kind == "deploy_regression")
     await approve_when_requested(platform, inc2.id, args.auto_approve, args.control_port)
@@ -156,6 +163,7 @@ async def main(args) -> None:
 
     # 3. latency with no code-level signature -> escalate to a human with context
     say("scenario 3: inventory database slows down")
+    await release_scraped()  # the rollback restarted 1.4.0's counters
     await asyncio.to_thread(svc.post, "/internal/faults", {"inventory_latency_ms": 120})
     await asyncio.to_thread(traffic, svc, 12, 0.0, 4)
     inc3 = await wait_for(platform, lambda i: i.kind == "latency_spike" and i.state == "escalated")
