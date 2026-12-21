@@ -28,6 +28,11 @@ The demo starts the checkout service and the platform, then breaks the service t
 3. **Latency.** The inventory database slows down. There is no safe code fix, so the incident is
    escalated to a human with metrics attached.
 
+The monitor learns what normal looks like for each signal (an EWMA baseline of error rate and p95
+latency, optionally per hour of day) and fires on a step well above it, even under the static
+thresholds. Those thresholds stay as hard ceilings, so a cold start or a service that was broken from
+the start is still caught. See `remediator/baseline.py`.
+
 Run without `--auto-approve` to approve by hand through the control plane on port 8100:
 
 ```bash

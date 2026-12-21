@@ -77,7 +77,9 @@ class RuleReasoner:
         if kind == "latency_spike":
             m = ctx.get("metrics", {})
             where = _slowest_route(m.get("by_path") or {})
-            return Diagnosis(category="latency", summary=f"p95 latency {m.get('p95_ms')} ms, worst on {where}.",
+            base = ((ctx.get("detection") or {}).get("baseline") or {}).get("baseline")
+            vs = f" (baseline {base:.0f} ms)" if base is not None else ""
+            return Diagnosis(category="latency", summary=f"p95 latency {m.get('p95_ms')} ms{vs}, worst on {where}.",
                              root_cause="No error signature; needs profiling. Rules engine has no latency fixes.",
                              suspected_files=[], confidence=0.3, recommended_action="escalate")
         err = _top_error(incident)

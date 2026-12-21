@@ -1,5 +1,14 @@
 """Polls service health from a metrics source and emits anomalies.
 
+Each signal (error rate, p95 latency) is checked two ways:
+
+* against a learned baseline (`remediator/baseline.py`): EWMA mean and spread, optionally per
+  season bucket, so a step well above what is normal for this service fires even when it is
+  still under the static line, and
+* against the static thresholds in `Thresholds`, which act as hard SLO ceilings. They always
+  apply, also while baselines warm up (after a start or restart) and for a service that has
+  been bad from the start, which a baseline would otherwise learn as normal.
+
 The metrics source is pluggable (see `remediator/metrics.py`): the service's own JSON window by
 default, or Prometheus. Captured exceptions always come from the service's error feed, which
 stands in for a log/trace pipeline.
@@ -12,6 +21,7 @@ import time
 
 from pydantic import BaseModel
 
+from ..baseline import BaselineConfig, BaselineDetector
 from ..events import Topics
 from ..metrics import MetricsSource, MetricsUnavailable, ServiceMetricsSource
 from .base import Agent
@@ -20,34 +30,70 @@ log = logging.getLogger(__name__)
 
 
 class Thresholds(BaseModel):
-    min_requests: int = 10
-    error_rate: float = 0.05
-    p95_ms: float = 500.0
+    min_requests: int = 10        # below this, a window is too small to judge or learn from
+    error_rate: float = 0.05      # hard ceiling
+    p95_ms: float = 500.0         # hard ceiling
     deploy_window_s: float = 300.0
     cooldown_s: float = 60.0
+    baseline: BaselineConfig = BaselineConfig()
+
+
+SIGNALS = {"error_rate": ("error_spike", "error_rate"), "p95_ms": ("latency_spike", "p95_ms")}
 
 
 class MonitorAgent(Agent):
     name = "monitor"
 
     def __init__(self, ctx, thresholds: Thresholds | None = None, interval_s: float = 2.0,
-                 metrics: MetricsSource | None = None):
+                 metrics: MetricsSource | None = None, clock=time.time):
         super().__init__(ctx)
         self.t = thresholds or Thresholds()
         self.metrics = metrics or ServiceMetricsSource(ctx.service)
+        self.clock = clock
+        self.baseline = BaselineDetector(self.t.baseline, clock=clock)
         self.interval_s = interval_s
         self._last_fired: dict[str, float] = {}
         self._task: asyncio.Task | None = None
 
-    def evaluate(self, m: dict) -> list[str]:
-        kinds = []
+    def assess(self, m: dict) -> dict[str, dict]:
+        """Anomaly kinds in this snapshot, each with why it fired (`detection`).
+
+        Learns from the snapshot when it is trustworthy and clean: enough traffic, healthy, and
+        nothing fired. A snapshot that fired is never learned, so an incident cannot become the
+        new normal while it lasts.
+        """
+        now = self.clock()
         enough = m["requests"] >= self.t.min_requests
-        recent_deploy = m.get("previous_version") and time.time() - m["deployed_at"] < self.t.deploy_window_s
-        if (enough and m["error_rate"] > self.t.error_rate) or not m.get("healthy", True):
-            kinds.append("deploy_regression" if recent_deploy else "error_spike")
-        if enough and m["p95_ms"] > self.t.p95_ms:
-            kinds.append("latency_spike")
-        return kinds
+        healthy = m.get("healthy", True)
+        judged = enough and healthy
+        verdicts = {s: self.baseline.judge(s, float(m[s]), now) for s in SIGNALS} if judged else {}
+
+        found: dict[str, dict] = {}
+        for signal, (kind, ceiling_attr) in SIGNALS.items():
+            ceiling = getattr(self.t, ceiling_attr)
+            reasons = []
+            if enough and m[signal] > ceiling:
+                reasons.append("ceiling")
+            verdict = verdicts.get(signal)
+            if verdict is not None and verdict.anomalous:
+                reasons.append("baseline")
+            if signal == "error_rate" and not healthy:
+                reasons.append("unhealthy")
+            if not reasons:
+                continue
+            if kind == "error_spike":
+                recent_deploy = m.get("previous_version") and now - m["deployed_at"] < self.t.deploy_window_s
+                kind = "deploy_regression" if recent_deploy else "error_spike"
+            found[kind] = {"signal": signal, "value": m[signal], "reasons": reasons, "ceiling": ceiling,
+                           "baseline": verdict.model_dump() if verdict is not None else None}
+
+        if judged and not found:
+            for signal in SIGNALS:
+                self.baseline.learn(signal, float(m[signal]), now)
+        return found
+
+    def evaluate(self, m: dict) -> list[str]:
+        return list(self.assess(m))
 
     async def check_once(self) -> list[str]:
         try:
@@ -57,8 +103,8 @@ class MonitorAgent(Agent):
             log.warning("monitor: metrics unavailable from %s: %s", self.metrics.name, exc)
             return []
         fired = []
-        now = time.time()
-        for kind in self.evaluate(m):
+        now = self.clock()
+        for kind, detection in self.assess(m).items():
             if now - self._last_fired.get(kind, 0) < self.t.cooldown_s:
                 continue
             self._last_fired[kind] = now
@@ -66,7 +112,8 @@ class MonitorAgent(Agent):
             if kind in ("error_spike", "deploy_regression"):
                 errors = await self._recent_errors(now - m["window_s"])
             await self.emit(Topics.ANOMALY, None, {"service": self.ctx.service.name, "kind": kind,
-                                                   "metrics": m, "errors": errors[-5:]})
+                                                   "metrics": m, "errors": errors[-5:],
+                                                   "detection": detection})
             fired.append(kind)
         return fired
 
