@@ -1,10 +1,11 @@
-"""Durable state for incidents and approvals, so the platform survives restarts.
+"""Durable state for incidents, approvals and learned baselines, so the platform survives restarts.
 
 The stores in `incidents.py` and `approvals.py` keep an in-memory working set for fast,
 synchronous reads by agents, and write every change through to a `StateBackend`. On start they
 load whatever the backend already holds, so a restarted platform still knows its open incidents
 and, more importantly, its pending approvals: a human can approve a fix that was requested
-before the restart.
+before the restart. The monitor's learned baselines (`baseline.py`) are stored the same way, one
+document per service, but saved every few seconds rather than on every change.
 
 The platform assumes a single writer per key prefix. Two platform processes sharing one prefix
 would overwrite each other's records.
@@ -15,6 +16,7 @@ from abc import ABC, abstractmethod
 
 INCIDENTS = "incidents"
 APPROVALS = "approvals"
+BASELINES = "baselines"
 
 
 class StateBackend(ABC):

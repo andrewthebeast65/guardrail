@@ -44,6 +44,15 @@ def _slowest_route(by_path: dict[str, dict[str, Any]]) -> str:
     return f"{path} ({stat[:-3]} {stats.get(stat, 0.0):g} ms)"
 
 
+def _regressed_route(detection: dict[str, Any]) -> str | None:
+    """The route furthest above its own baseline, when the monitor found one."""
+    routes = detection.get("routes") or []
+    if not routes:
+        return None
+    r = routes[0]
+    return f"{r['path']} (p95 {r['value']:g} ms, baseline {r['baseline']:.0f} ms)"
+
+
 def _repro_test(incident_id: str, request: dict[str, Any]) -> str:
     name = re.sub(r"\W", "_", incident_id)
     return textwrap.dedent(f'''\
@@ -76,8 +85,9 @@ class RuleReasoner:
                              suspected_files=[], confidence=0.8, recommended_action="rollback")
         if kind == "latency_spike":
             m = ctx.get("metrics", {})
-            where = _slowest_route(m.get("by_path") or {})
-            base = ((ctx.get("detection") or {}).get("baseline") or {}).get("baseline")
+            detection = ctx.get("detection") or {}
+            where = _regressed_route(detection) or _slowest_route(m.get("by_path") or {})
+            base = (detection.get("baseline") or {}).get("baseline")
             vs = f" (baseline {base:.0f} ms)" if base is not None else ""
             return Diagnosis(category="latency", summary=f"p95 latency {m.get('p95_ms')} ms{vs}, worst on {where}.",
                              root_cause="No error signature; needs profiling. Rules engine has no latency fixes.",

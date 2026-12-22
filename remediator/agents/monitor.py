@@ -4,9 +4,10 @@ Each signal (error rate, p95 latency) is checked two ways:
 
 * against a learned baseline (`remediator/baseline.py`): EWMA mean and spread, optionally per
   season bucket, so a step well above what is normal for this service fires even when it is
-  still under the static line, and
+  still under the static line. Busy routes are also checked against their own baselines, so one
+  bad endpoint is not averaged away by healthy traffic elsewhere, and
 * against the static thresholds in `Thresholds`, which act as hard SLO ceilings. They always
-  apply, also while baselines warm up (after a start or restart) and for a service that has
+  apply, also while baselines warm up (a first start, or a restart with nothing stored) and for a service that has
   been bad from the start, which a baseline would otherwise learn as normal.
 
 The metrics source is pluggable (see `remediator/metrics.py`): the service's own JSON window by
@@ -21,9 +22,10 @@ import time
 
 from pydantic import BaseModel
 
-from ..baseline import BaselineConfig, BaselineDetector
+from ..baseline import BaselineConfig, ServiceBaselines
 from ..events import Topics
 from ..metrics import MetricsSource, MetricsUnavailable, ServiceMetricsSource
+from ..state import StateBackend
 from .base import Agent
 
 log = logging.getLogger(__name__)
@@ -45,12 +47,14 @@ class MonitorAgent(Agent):
     name = "monitor"
 
     def __init__(self, ctx, thresholds: Thresholds | None = None, interval_s: float = 2.0,
-                 metrics: MetricsSource | None = None, clock=time.time):
+                 metrics: MetricsSource | None = None, clock=time.time,
+                 state: StateBackend | None = None):
         super().__init__(ctx)
         self.t = thresholds or Thresholds()
         self.metrics = metrics or ServiceMetricsSource(ctx.service)
         self.clock = clock
-        self.baseline = BaselineDetector(self.t.baseline, clock=clock)
+        self.baselines = ServiceBaselines(ctx.service.name, self.t.baseline, state, clock)
+        self.baseline = self.baselines.service  # the service-wide detector
         self.interval_s = interval_s
         self._last_fired: dict[str, float] = {}
         self._task: asyncio.Task | None = None
@@ -61,12 +65,17 @@ class MonitorAgent(Agent):
         Learns from the snapshot when it is trustworthy and clean: enough traffic, healthy, and
         nothing fired. A snapshot that fired is never learned, so an incident cannot become the
         new normal while it lasts.
+
+        Routes are judged against their baselines only: the static ceilings are service-level
+        objectives, and a route may be slower than them by design.
         """
         now = self.clock()
         enough = m["requests"] >= self.t.min_requests
         healthy = m.get("healthy", True)
         judged = enough and healthy
         verdicts = {s: self.baseline.judge(s, float(m[s]), now) for s in SIGNALS} if judged else {}
+        by_path = m.get("by_path") or {}
+        routes = self.baselines.judge_routes(by_path, now) if judged else {}
 
         found: dict[str, dict] = {}
         for signal, (kind, ceiling_attr) in SIGNALS.items():
@@ -77,6 +86,8 @@ class MonitorAgent(Agent):
             verdict = verdicts.get(signal)
             if verdict is not None and verdict.anomalous:
                 reasons.append("baseline")
+            if signal in routes:
+                reasons.append("route_baseline")
             if signal == "error_rate" and not healthy:
                 reasons.append("unhealthy")
             if not reasons:
@@ -85,11 +96,11 @@ class MonitorAgent(Agent):
                 recent_deploy = m.get("previous_version") and now - m["deployed_at"] < self.t.deploy_window_s
                 kind = "deploy_regression" if recent_deploy else "error_spike"
             found[kind] = {"signal": signal, "value": m[signal], "reasons": reasons, "ceiling": ceiling,
-                           "baseline": verdict.model_dump() if verdict is not None else None}
+                           "baseline": verdict.model_dump() if verdict is not None else None,
+                           "routes": routes.get(signal, [])}
 
         if judged and not found:
-            for signal in SIGNALS:
-                self.baseline.learn(signal, float(m[signal]), now)
+            self.baselines.learn({s: float(m[s]) for s in SIGNALS}, by_path, now)
         return found
 
     def evaluate(self, m: dict) -> list[str]:
@@ -141,3 +152,4 @@ class MonitorAgent(Agent):
         if self._task:
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
+        self.baselines.save()

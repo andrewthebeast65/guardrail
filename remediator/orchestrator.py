@@ -51,8 +51,8 @@ def build(service: ServiceClient, repo_root: str, policy: Policy | None = None, 
           audit_path: str | None = None, thresholds: Thresholds | None = None, poll_interval_s: float = 2.0,
           github_repo: str | None = None, state: StateBackend | None = None,
           redis_prefix: str = "remediator", metrics: MetricsSource | None = None) -> Platform:
-    """Assemble a platform. With `redis_url`, both the bus and incident/approval state live in Redis
-    (unless `bus` or `state` are given explicitly), so a restart picks up where it left off.
+    """Assemble a platform. With `redis_url`, the bus, incident/approval state and learned
+    baselines live in Redis (unless `bus` or `state` are given explicitly), so a restart picks up where it left off.
     `metrics` is where the monitor reads health from (default: the service's `/internal/metrics`;
     see `metrics.PrometheusMetricsSource`)."""
     policy = policy or Policy()
@@ -67,4 +67,5 @@ def build(service: ServiceClient, repo_root: str, policy: Policy | None = None, 
                   github_repo=github_repo)
     agents = [TriageAgent(ctx), DiagnosisAgent(ctx), ReproAgent(ctx), FixAgent(ctx), VerifyAgent(ctx),
               GateAgent(ctx), PRAgent(ctx), RollbackAgent(ctx)]
-    return Platform(ctx=ctx, monitor=MonitorAgent(ctx, thresholds, poll_interval_s, metrics), agents=agents)
+    return Platform(ctx=ctx, agents=agents,
+                    monitor=MonitorAgent(ctx, thresholds, poll_interval_s, metrics, state=state))

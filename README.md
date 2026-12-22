@@ -29,9 +29,10 @@ The demo starts the checkout service and the platform, then breaks the service t
    escalated to a human with metrics attached.
 
 The monitor learns what normal looks like for each signal (an EWMA baseline of error rate and p95
-latency, optionally per hour of day) and fires on a step well above it, even under the static
-thresholds. Those thresholds stay as hard ceilings, so a cold start or a service that was broken from
-the start is still caught. See `remediator/baseline.py`.
+latency, optionally per hour of day), for the service and for each busy route, and fires on a step
+well above it, even under the static thresholds. Those thresholds stay as hard ceilings, so a cold
+start or a service that was broken from the start is still caught. With `--redis`, baselines survive
+a restart. See `remediator/baseline.py`.
 
 Run without `--auto-approve` to approve by hand through the control plane on port 8100:
 
@@ -46,7 +47,7 @@ curl -X POST localhost:8100/approvals/<id>/decision \
 | Flag | Effect |
 |---|---|
 | `--reasoner claude` | Use Claude (`claude-opus-5-5`) for diagnosis and fixes. Needs `ant auth login` or `ANTHROPIC_API_KEY`. `auto` picks Claude when credentials are present. |
-| `--redis redis://localhost:6379/0` | Use the Redis Streams bus and keep incidents and approvals in Redis, so they survive a platform restart (`docker compose up redis`). On restart, unacked events are re-delivered and incidents left mid-pipeline are resumed. |
+| `--redis redis://localhost:6379/0` | Use the Redis Streams bus and keep incidents, approvals and learned baselines in Redis, so they survive a platform restart (`docker compose up redis`). On restart, unacked events are re-delivered and incidents left mid-pipeline are resumed. |
 | `--prometheus http://localhost:9090` | Read service health from Prometheus with PromQL instead of the service's own `/internal/metrics`. `docker compose up prometheus` scrapes the demo service's `/metrics` every 2 s (`deploy/prometheus.yml`). `--prometheus-job` sets the scrape job name (default `checkout`). Queries are scoped to the running release, so a rolled-back release's errors do not count against its replacement. The demo waits for Prometheus' first scrape of the fresh service, and of each new release, before it sends traffic. CI runs this mode against a real `prom/prometheus` container. |
 | `--sandbox docker` | Run tests in a network-less container (`docker compose build sandbox-image`). |
 

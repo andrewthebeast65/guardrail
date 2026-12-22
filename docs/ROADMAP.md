@@ -18,7 +18,7 @@ Each item is a self-contained increment: code, tests, and docs together. Checked
 - [x] Run the Prometheus-backed demo against a real Prometheus server in CI (today the PromQL is checked against a scraping fake)
 - [x] Scope Prometheus queries to the running release (or a shorter post-rollback window) so 5xx from a rolled-back release stop reading as a live `deploy_regression`, and export per-route breakdowns so latency diagnosis can name the slow endpoint
 - [x] EWMA / seasonal baseline anomaly detection instead of static thresholds (static thresholds kept as hard SLO ceilings)
-- [ ] Persist learned baselines in the state backend so a restart does not re-enter warm-up, and learn per-route baselines from `by_path`
+- [x] Persist learned baselines in the state backend so a restart does not re-enter warm-up, and learn per-route baselines from `by_path`
 - [ ] Latency diagnosis: per-span timings from OpenTelemetry, N+1 detection, rule-based fix
 - [ ] Rules: more fix signatures (None attribute access, ZeroDivisionError, missing dict key via .get)
 - [ ] Verify Docker sandbox end to end in CI
