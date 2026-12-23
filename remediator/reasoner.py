@@ -15,7 +15,9 @@ import re
 import textwrap
 from typing import Any, Protocol
 
+from .batching import batch_edit
 from .events import Diagnosis, FileEdit, Patch
+from .tracing import MIN_REPEATS, slowest_path
 
 log = logging.getLogger(__name__)
 
@@ -36,12 +38,11 @@ def _top_error(incident: dict[str, Any]) -> dict[str, Any] | None:
 
 def _slowest_route(by_path: dict[str, dict[str, Any]]) -> str:
     """The route with the worst p95 latency (max latency for sources without per-route p95)."""
-    busy = {p: s for p, s in by_path.items() if s.get("requests")}
-    if not busy:
+    slowest = slowest_path(by_path)
+    if slowest is None:
         return "unknown endpoint"
-    stat = "p95_ms" if all("p95_ms" in s for s in busy.values()) else "max_ms"
-    path, stats = max(busy.items(), key=lambda kv: kv[1].get(stat, 0.0))
-    return f"{path} ({stat[:-3]} {stats.get(stat, 0.0):g} ms)"
+    path, stat = slowest
+    return f"{path} ({stat[:-3]} {by_path[path].get(stat, 0.0):g} ms)"
 
 
 def _regressed_route(detection: dict[str, Any]) -> str | None:
@@ -69,6 +70,36 @@ def _repro_test(incident_id: str, request: dict[str, Any]) -> str:
         ''')
 
 
+def _n_plus_one_test(incident_id: str, n1: dict[str, Any]) -> str:
+    """Replays the slow request and counts the calls. Counting, unlike timing, is deterministic."""
+    name = re.sub(r"\W", "_", incident_id)
+    request = n1["example"]["request"]
+    return textwrap.dedent(f'''\
+        """Regression test generated from a slow production request for {incident_id}."""
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+        from app.tracing import TRACES
+
+
+        def test_{name}_no_n_plus_one():
+            TRACES.clear()
+            client = TestClient(app, raise_server_exceptions=False)
+            resp = client.request({request["method"]!r}, {request["path"]!r}, json={request["json"]!r})
+            assert resp.status_code == {n1["example"]["status"]!r}, resp.text
+            [trace] = TRACES.slowest()
+            calls = [s for s in trace["spans"] if s["name"] == {n1["name"]!r}]
+            assert len(calls) < {MIN_REPEATS}, f"{{len(calls)}} round trips for one request"
+        ''')
+
+
+def _batch_edit(n1: dict[str, Any], sources: dict[str, str]) -> FileEdit | None:
+    src, client = sources.get(n1["file"]), sources.get(n1.get("client_file") or "")
+    if src is None or client is None or not n1.get("client_function"):
+        return None
+    return batch_edit(n1["file"], src, n1["line"], client, n1["client_function"])
+
+
 class RuleReasoner:
     name = "rules"
     _DICT_INDEX = re.compile(r"^(?P<indent>\s*)(?P<target>\w+)\s*=\s*(?P<table>[A-Z][A-Z0-9_]*)\[(?P<key>\w+)\]\s*$")
@@ -89,9 +120,8 @@ class RuleReasoner:
             where = _regressed_route(detection) or _slowest_route(m.get("by_path") or {})
             base = (detection.get("baseline") or {}).get("baseline")
             vs = f" (baseline {base:.0f} ms)" if base is not None else ""
-            return Diagnosis(category="latency", summary=f"p95 latency {m.get('p95_ms')} ms{vs}, worst on {where}.",
-                             root_cause="No error signature; needs profiling. Rules engine has no latency fixes.",
-                             suspected_files=[], confidence=0.3, recommended_action="escalate")
+            summary = f"p95 latency {m.get('p95_ms')} ms{vs}, worst on {where}."
+            return self._diagnose_latency(incident["id"], summary, ctx.get("spans") or {}, sources)
         err = _top_error(incident)
         if kind == "error_spike" and err and err.get("frames"):
             frame = err["frames"][-1]
@@ -106,7 +136,38 @@ class RuleReasoner:
         return Diagnosis(category="unknown", summary=f"No rule matches anomaly kind {kind!r}.",
                          root_cause="unknown", suspected_files=[], confidence=0.0, recommended_action="escalate")
 
+    @staticmethod
+    def _diagnose_latency(incident_id: str, summary: str, spans: dict[str, Any],
+                          sources: dict[str, str]) -> Diagnosis:
+        n1 = spans.get("n_plus_one")
+        if n1:
+            summary += (f" N+1: {n1['function']} ({n1['file']}:{n1['line']}) calls {n1['name']} "
+                        f"{n1['calls_per_request']:g} times per request.")
+            cause = (f"{n1['name']} runs once per loop iteration, one after the other: about "
+                     f"{n1['calls_per_request']:g} calls of {n1['avg_ms']:g} ms, {n1['share']:.0%} of request time.")
+            files = sorted({f for f in (n1["file"], n1.get("client_file")) if f})
+            if n1.get("example") and _batch_edit(n1, sources):
+                return Diagnosis(category="latency", summary=summary, root_cause=cause, suspected_files=files,
+                                 confidence=0.7, recommended_action="code_fix",
+                                 repro_test=_n_plus_one_test(incident_id, n1))
+            return Diagnosis(category="latency", summary=summary, suspected_files=files, confidence=0.6,
+                             root_cause=cause + " The rules engine has no safe automatic fix for this code.",
+                             recommended_action="escalate")
+        ops = spans.get("operations") or []
+        if ops and ops[0]["share"] >= 0.5:
+            top = ops[0]
+            summary += f" {top['share']:.0%} of request time is in {top['name']}."
+            cause = (f"{top['name']} is slow: {top['avg_ms']:g} ms per call, {top['calls_per_request']:g} calls "
+                     "per request. No code-level pattern to fix; check the dependency.")
+            return Diagnosis(category="latency", summary=summary, root_cause=cause, suspected_files=[],
+                             confidence=0.5, recommended_action="escalate")
+        return Diagnosis(category="latency", summary=summary, suspected_files=[], confidence=0.3,
+                         root_cause="No error signature and no dominant operation in the traces; needs profiling.",
+                         recommended_action="escalate")
+
     def propose_fix(self, incident, diagnosis, sources, repro_output, feedback) -> Patch | None:
+        if incident["kind"] == "latency_spike":
+            return self._batch_fix(incident, sources) if not feedback else None
         err = _top_error(incident)
         if not err or err["type"] != "KeyError" or feedback:
             return None
@@ -126,6 +187,19 @@ class RuleReasoner:
                                "raise the existing InvalidInput, which the app maps to HTTP 422.",
                      edits=[FileEdit(path=frame["file"], search=line + "\n", replace=guard + line + "\n")])
 
+    @staticmethod
+    def _batch_fix(incident: dict[str, Any], sources: dict[str, str]) -> Patch | None:
+        n1 = (incident.get("context", {}).get("spans") or {}).get("n_plus_one")
+        edit = _batch_edit(n1, sources) if n1 else None
+        if edit is None:
+            return None
+        fn = n1["client_function"]
+        return Patch(summary=f"Batch {n1['name']} calls in {n1['function']}",
+                     rationale=f"{n1['function']} made one {fn} call per item. {fn}_many does the same work in one "
+                               "round trip and returns one result per key in the same order; all keys are now "
+                               "requested before the first one is processed.",
+                     edits=[edit])
+
 
 SYSTEM_PROMPT = """You are the diagnosis engine of an incident remediation platform.
 You receive an incident (metrics, captured exceptions with stack frames, the failing
@@ -136,7 +210,8 @@ When asked to diagnose: identify the most likely root cause and choose one actio
 Use code_fix only for a bug in application code that a small, local change fixes, and
 then include a complete pytest file (repro_test) that fails on the current code. The
 test imports the FastAPI app as `from app.main import app` and uses
-fastapi.testclient.TestClient. Use rollback when a recent deploy is the cause. Use
+fastapi.testclient.TestClient. For latency, context.spans says where request time goes and
+flags N+1 calls; test the number of calls (app.tracing.TRACES), never wall-clock time. Use rollback when a recent deploy is the cause. Use
 escalate when you are not confident.
 
 When asked for a fix: return the smallest patch that fixes the root cause. Edits are

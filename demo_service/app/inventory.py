@@ -1,14 +1,14 @@
-"""Inventory reservation. Per-item latency is injectable to simulate a slow dependency."""
-import time
+"""Inventory reservation.
 
-from . import state
+This module carries a deliberate N+1 for the remediation demo: `reserve` makes one database round
+trip per item, so a slow inventory database slows a checkout in proportion to the basket size.
+"""
+from . import inventory_db
 
 
 def reserve(items: list[dict]) -> list[str]:
     reserved = []
     for item in items:
-        # Simulated per-item round trip to the inventory database (N+1 pattern).
-        if state.FAULTS["inventory_latency_ms"]:
-            time.sleep(state.FAULTS["inventory_latency_ms"] / 1000)
-        reserved.append(item.get("sku", "?"))
+        sku = inventory_db.reserve(item.get("sku", "?"))
+        reserved.append(sku)
     return reserved

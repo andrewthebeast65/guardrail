@@ -25,8 +25,10 @@ The demo starts the checkout service and the platform, then breaks the service t
    and (after approval) commits a `remediation/<incident>` branch with the fix and the test.
 2. **Bad deploy.** Release 1.5.0 fails health checks. The platform proposes a rollback to 1.4.0,
    executes it after approval, and confirms recovery.
-3. **Latency.** The inventory database slows down. There is no safe code fix, so the incident is
-   escalated to a human with metrics attached.
+3. **Latency.** The inventory database slows down, and `/checkout` calls it once per item. The platform
+   finds the N+1 in the request traces, reproduces it by counting calls, and proposes a patch to
+   `app/inventory.py` that makes one batched call. Slowness with no such pattern in the code is
+   escalated to a human, naming the operation that takes the time.
 
 The monitor learns what normal looks like for each signal (an EWMA baseline of error rate and p95
 latency, optionally per hour of day), for the service and for each busy route, and fires on a step

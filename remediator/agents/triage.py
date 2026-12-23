@@ -44,6 +44,7 @@ class TriageAgent(Agent):
         inc = self.ctx.incidents.add(Incident(service=p["service"], kind=p["kind"], signature=sig,
                                               severity=severity(p),
                                               context={"metrics": p["metrics"], "errors": p.get("errors", []),
-                                                       "detection": p.get("detection")}))
+                                                       "detection": p.get("detection"),
+                                                       "spans": p.get("spans")}))
         self.ctx.incidents.note(inc.id, "opened", anomaly=event.event_id)
         await self.emit(Topics.INCIDENT_OPENED, inc.id, inc.model_dump(), event)

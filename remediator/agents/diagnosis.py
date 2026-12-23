@@ -12,6 +12,8 @@ class DiagnosisAgent(Agent):
     async def handle(self, event: Event) -> None:
         inc = self.ctx.incidents.transition(event.incident_id, "diagnosing")
         files = {f["file"] for e in inc.context.get("errors", []) for f in e.get("frames", [])}
+        n1 = (inc.context.get("spans") or {}).get("n_plus_one") or {}
+        files |= {f for f in (n1.get("file"), n1.get("client_file")) if f}
         sources = self.read_sources(sorted(files))
         dx = await self.blocking(self.ctx.reasoner.diagnose, inc.model_dump(), sources)
         self.ctx.incidents.update_context(inc.id, diagnosis=dx.model_dump())

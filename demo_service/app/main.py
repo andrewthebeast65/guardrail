@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from . import inventory, pricing, state
 from .errors import InvalidInput
 from .telemetry import TELEMETRY
+from .tracing import TRACES, finish_request, request_span
 
 app = FastAPI(title="checkout-service")
 UNMETERED = ("/internal", "/metrics")  # control and scrape traffic is not service traffic
@@ -20,6 +21,8 @@ TELEMETRY.declare("GET", "/health", ("200", "503"))
 
 @app.middleware("http")
 async def telemetry_middleware(request: Request, call_next):
+    if request.url.path.startswith(UNMETERED):
+        return await call_next(request)
     start = time.perf_counter()
     body = None
     if request.method in ("POST", "PUT", "PATCH"):
@@ -27,17 +30,18 @@ async def telemetry_middleware(request: Request, call_next):
             body = await request.json()
         except Exception:
             body = None
-    try:
-        response = await call_next(request)
-        status = response.status_code
-    except Exception as exc:  # unhandled error -> 500 + captured trace
-        TELEMETRY.record_error(exc, request.method, request.url.path, body)
-        response = JSONResponse({"error": "internal_error"}, status_code=500)
-        status = 500
-    if not request.url.path.startswith(UNMETERED):
+    with request_span(request.method, request.url.path, request.url.query, body) as span:
+        try:
+            response = await call_next(request)
+            status = response.status_code
+        except Exception as exc:  # unhandled error -> 500 + captured trace
+            TELEMETRY.record_error(exc, request.method, request.url.path, body)
+            response = JSONResponse({"error": "internal_error"}, status_code=500)
+            status = 500
         route = request.scope.get("route")
         path = getattr(route, "path", None) or "<unmatched>"  # route template: bounded label set
-        TELEMETRY.record(path, status, (time.perf_counter() - start) * 1000, request.method)
+        finish_request(span, request.method, path, status)
+    TELEMETRY.record(path, status, (time.perf_counter() - start) * 1000, request.method)
     return response
 
 
@@ -98,6 +102,12 @@ def errors(since: float = 0.0):
     return TELEMETRY.recent_errors(since)
 
 
+@app.get("/internal/traces")
+def traces(since: float = 0.0, path: str | None = None, limit: int = 20):
+    """Recent request traces, slowest first."""
+    return TRACES.slowest(since, path, limit)
+
+
 class DeployRequest(BaseModel):
     version: str
     bad: bool = False
@@ -109,7 +119,8 @@ def deploy(req: DeployRequest):
                         deployed_at=time.time(), bad_release=req.bad)
     if not req.bad:
         state.KNOWN_GOOD.add(req.version)
-    TELEMETRY.reset()  # metrics are scoped to the running release
+    TELEMETRY.reset()  # metrics and traces are scoped to the running release
+    TRACES.clear()
     return state.DEPLOY
 
 
@@ -124,6 +135,7 @@ def rollback(req: RollbackRequest):
     state.DEPLOY.update(previous_version=state.DEPLOY["version"], version=req.to_version,
                         deployed_at=time.time(), bad_release=False)
     TELEMETRY.reset()
+    TRACES.clear()
     return state.DEPLOY
 
 

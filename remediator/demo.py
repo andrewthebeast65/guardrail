@@ -161,13 +161,16 @@ async def main(args) -> None:
                           timeout=args.approval_timeout)
     say(f"{inc2.id} -> {inc2.state}")
 
-    # 3. latency with no code-level signature -> escalate to a human with context
-    say("scenario 3: inventory database slows down")
+    # 3. slow dependency behind an N+1 -> find it in the traces, batch the calls, PR
+    say("scenario 3: inventory database slows down, and checkout calls it once per item")
     await release_scraped()  # the rollback restarted 1.4.0's counters
     await asyncio.to_thread(svc.post, "/internal/faults", {"inventory_latency_ms": 120})
     await asyncio.to_thread(traffic, svc, 12, 0.0, 4)
-    inc3 = await wait_for(platform, lambda i: i.kind == "latency_spike" and i.state == "escalated")
-    say(f"{inc3.id} -> escalated: {inc3.timeline[-1].get('reason')}")
+    inc3 = await wait_for(platform, lambda i: i.kind == "latency_spike")
+    await approve_when_requested(platform, inc3.id, args.auto_approve, args.control_port)
+    inc3 = await wait_for(platform, lambda i: i.id == inc3.id and i.state in ("pr_opened", "escalated"),
+                          timeout=args.approval_timeout)
+    say(f"{inc3.id} -> {inc3.state}: {inc3.context['diagnosis']['summary']}")
     await asyncio.to_thread(svc.post, "/internal/faults", {"inventory_latency_ms": 0})
 
     await platform.stop()

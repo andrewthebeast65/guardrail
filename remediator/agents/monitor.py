@@ -11,14 +11,16 @@ Each signal (error rate, p95 latency) is checked two ways:
   been bad from the start, which a baseline would otherwise learn as normal.
 
 The metrics source is pluggable (see `remediator/metrics.py`): the service's own JSON window by
-default, or Prometheus. Captured exceptions always come from the service's error feed, which
-stands in for a log/trace pipeline.
+default, or Prometheus. Captured exceptions and request traces always come from the service's own
+feeds, which stand in for a log/trace pipeline. A latency anomaly carries a summary of the slow
+route's traces (`remediator/tracing.py`).
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
+import urllib.parse
 
 from pydantic import BaseModel
 
@@ -26,6 +28,7 @@ from ..baseline import BaselineConfig, ServiceBaselines
 from ..events import Topics
 from ..metrics import MetricsSource, MetricsUnavailable, ServiceMetricsSource
 from ..state import StateBackend
+from ..tracing import analyze, slow_route
 from .base import Agent
 
 log = logging.getLogger(__name__)
@@ -122,9 +125,12 @@ class MonitorAgent(Agent):
             errors = []
             if kind in ("error_spike", "deploy_regression"):
                 errors = await self._recent_errors(now - m["window_s"])
+            spans = None
+            if kind == "latency_spike":
+                spans = await self._trace_summary(now - m["window_s"], slow_route(m, detection))
             await self.emit(Topics.ANOMALY, None, {"service": self.ctx.service.name, "kind": kind,
                                                    "metrics": m, "errors": errors[-5:],
-                                                   "detection": detection})
+                                                   "detection": detection, "spans": spans})
             fired.append(kind)
         return fired
 
@@ -136,6 +142,18 @@ class MonitorAgent(Agent):
         except Exception as exc:
             log.warning("monitor: could not fetch captured errors: %s", exc)
             return []
+
+    async def _trace_summary(self, since: float, path: str | None) -> dict | None:
+        """Where the slow route spends its time. Like stack traces, nice to have: the anomaly
+        fires without it if the trace feed cannot be read."""
+        query = {"since": since, **({"path": path} if path else {})}
+        try:
+            traces = await self.blocking(self.ctx.service.get,
+                                         "/internal/traces?" + urllib.parse.urlencode(query))
+            return analyze(traces, path)
+        except Exception as exc:
+            log.warning("monitor: could not analyze request traces: %s", exc)
+            return None
 
     async def _loop(self) -> None:
         while True:

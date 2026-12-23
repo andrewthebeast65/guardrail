@@ -30,8 +30,10 @@ def service():
     from app import state
     from app.main import app
     from app.telemetry import TELEMETRY
+    from app.tracing import TRACES
 
     state.DEPLOY.update(version="1.4.0", previous_version=None, bad_release=False)
     state.FAULTS.update(inventory_latency_ms=0)
     TELEMETRY.reset()
+    TRACES.clear()
     return TestClient(app)
