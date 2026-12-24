@@ -15,6 +15,7 @@ import re
 import textwrap
 from typing import Any, Protocol
 
+from . import signatures
 from .batching import batch_edit
 from .events import Diagnosis, FileEdit, Patch
 from .tracing import MIN_REPEATS, slowest_path
@@ -102,7 +103,6 @@ def _batch_edit(n1: dict[str, Any], sources: dict[str, str]) -> FileEdit | None:
 
 class RuleReasoner:
     name = "rules"
-    _DICT_INDEX = re.compile(r"^(?P<indent>\s*)(?P<target>\w+)\s*=\s*(?P<table>[A-Z][A-Z0-9_]*)\[(?P<key>\w+)\]\s*$")
 
     def diagnose(self, incident: dict[str, Any], sources: dict[str, str]) -> Diagnosis:
         kind = incident["kind"]
@@ -169,23 +169,9 @@ class RuleReasoner:
         if incident["kind"] == "latency_spike":
             return self._batch_fix(incident, sources) if not feedback else None
         err = _top_error(incident)
-        if not err or err["type"] != "KeyError" or feedback:
+        if not err or not err.get("frames") or feedback:
             return None
-        frame = err["frames"][-1]
-        src = sources.get(frame["file"])
-        if src is None or "InvalidInput" not in src:
-            return None
-        line = src.splitlines()[frame["line"] - 1]
-        m = self._DICT_INDEX.match(line)
-        if not m:
-            return None
-        ind, table, key = m["indent"], m["table"], m["key"]
-        guard = (f"{ind}if {key} not in {table}:\n"
-                 f"{ind}    raise InvalidInput(f\"unknown {key}: {{{key}!r}}\")\n")
-        return Patch(summary=f"Reject unknown {key} in {frame['func']} with 422 instead of crashing",
-                     rationale=f"{table}[{key}] raised KeyError for values not in {table}; validate first and "
-                               "raise the existing InvalidInput, which the app maps to HTTP 422.",
-                     edits=[FileEdit(path=frame["file"], search=line + "\n", replace=guard + line + "\n")])
+        return signatures.propose(err, sources)
 
     @staticmethod
     def _batch_fix(incident: dict[str, Any], sources: dict[str, str]) -> Patch | None:

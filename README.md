@@ -30,6 +30,10 @@ The demo starts the checkout service and the platform, then breaks the service t
    `app/inventory.py` that makes one batched call. Slowness with no such pattern in the code is
    escalated to a human, naming the operation that takes the time.
 
+Without Claude, a rules engine writes the fixes. For exceptions it handles missing dict keys, attribute
+access on None and division by zero, and only when the captured request shows that the client sent the
+bad value; anything else is reproduced and then escalated. See `remediator/signatures.py`.
+
 The monitor learns what normal looks like for each signal (an EWMA baseline of error rate and p95
 latency, optionally per hour of day), for the service and for each busy route, and fires on a step
 well above it, even under the static thresholds. Those thresholds stay as hard ceilings, so a cold
@@ -64,7 +68,7 @@ demo_service/        the monitored checkout service and its own test suite
 policy.yaml          guardrails
 deploy/              Prometheus scrape config for docker compose
 docs/                architecture and roadmap
-tests/               policy, bus, state, restart recovery (in-memory and Redis), Prometheus monitoring, and end-to-end pipeline tests
+tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), Prometheus monitoring, and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.
