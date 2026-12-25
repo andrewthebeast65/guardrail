@@ -1,6 +1,7 @@
 """Wires the bus, guardrails and agents into one running platform."""
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 
 from .agents import (Context, DiagnosisAgent, FixAgent, GateAgent, MonitorAgent, PRAgent, ReproAgent,
@@ -28,7 +29,9 @@ class Platform:
 
     async def start(self, poll: bool = True, resume: bool | None = None) -> None:
         """Start consuming. With `resume` (default: policy `recovery.resume_on_start`), incidents a
-        previous run left mid-pipeline are re-driven or escalated; see `recovery.py`."""
+        previous run left mid-pipeline are re-driven or escalated; see `recovery.py`.
+        Raises `SandboxUnavailable` before consuming anything if the sandbox cannot run."""
+        await asyncio.to_thread(self.ctx.sandbox.preflight)
         for a in self.agents:
             a.register()
         if resume is None:

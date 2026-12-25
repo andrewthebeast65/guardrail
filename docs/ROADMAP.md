@@ -21,7 +21,7 @@ Each item is a self-contained increment: code, tests, and docs together. Checked
 - [x] Persist learned baselines in the state backend so a restart does not re-enter warm-up, and learn per-route baselines from `by_path`
 - [x] Latency diagnosis: per-span timings from OpenTelemetry, N+1 detection, rule-based fix
 - [x] Rules: more fix signatures (None attribute access, ZeroDivisionError, missing dict key via .get)
-- [ ] Verify Docker sandbox end to end in CI
+- [x] Verify Docker sandbox end to end in CI
 - [ ] Slack/webhook notifier for approval requests and escalations
 - [ ] Web UI for incidents, timelines, diffs and one-click approve/deny
 - [ ] Canary analysis before declaring a rollback successful

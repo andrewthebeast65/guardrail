@@ -20,6 +20,8 @@ class ReproAgent(Agent):
             await self.emit(Topics.POLICY_VIOLATION, inc.id, {"stage": "repro", "reasons": gate.reasons}, event)
             return await self.escalate(inc.id, "; ".join(gate.reasons), event)
         result = await self.blocking(self.ctx.sandbox.run_tests, [test_path], {test_path: dx.repro_test})
+        if result.infra_error:
+            return await self.escalate(inc.id, f"sandbox unavailable: {result.infra_error}", event)
         reproduced = result.tests_failed
         self.ctx.incidents.update_context(inc.id, repro_test_path=test_path, repro_test=dx.repro_test,
                                          repro_output=result.output[-4000:], repro_returncode=result.returncode)

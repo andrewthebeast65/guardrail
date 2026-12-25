@@ -179,6 +179,12 @@ async def main(args) -> None:
         print(f"  {i.id} {i.severity} {i.kind:18} {i.state}")
     say(f"audit log: {os.path.join(workdir, 'audit.jsonl')}")
     say(f"PR branches: {subprocess.run(['git', '-C', repo, 'branch', '--list', 'remediation/*'], capture_output=True, text=True).stdout.strip()}")
+    # Unattended runs (CI) must fail when a scenario ends in an escalation instead of a fix.
+    if args.auto_approve:
+        wrong = [f"{i.id} ended {i.state}, expected {want}" for i, want in
+                 ((inc, "pr_opened"), (inc2, "mitigated"), (inc3, "pr_opened")) if i.state != want]
+        if wrong:
+            sys.exit("demo failed: " + "; ".join(wrong))
 
 
 def cli() -> None:

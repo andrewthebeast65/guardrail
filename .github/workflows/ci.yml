@@ -17,6 +17,25 @@ jobs:
       - run: cd demo_service && pytest -q
       - run: python -m remediator.demo --auto-approve --reasoner rules --workdir /tmp/demo
 
+  # The Docker sandbox for real: isolation tests, then the demo with every test run in a container.
+  docker-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: docker compose build sandbox-image
+      - name: Sandbox isolation tests
+        env: { REMEDIATOR_REQUIRE_DOCKER: "1" }  # fail, do not skip, if Docker is unusable
+        run: pytest -q tests/test_sandbox_docker.py
+      - name: Demo with --sandbox docker
+        timeout-minutes: 8
+        run: python -m remediator.demo --auto-approve --reasoner rules --workdir /tmp/demo --sandbox docker
+      - name: No sandbox containers left behind
+        run: test -z "$(docker ps -aq --filter name=remediator-sbx-)"
+
   # The Prometheus-backed demo against a real Prometheus server (the unit tests use a fake).
   prometheus-demo:
     runs-on: ubuntu-latest
