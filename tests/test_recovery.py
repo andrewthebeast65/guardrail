@@ -248,6 +248,20 @@ def test_redis_claims_work_of_a_dead_consumer_and_dead_letters_poison(redis_url)
     assert raw.xpending(f"{prefix}:t", "g")["pending"] == 0
 
 
+def test_redis_in_flight_ignores_observers(redis_url):
+    """A notifier added to an existing deployment has the whole stream unread; that is not pending work."""
+    async def run():
+        bus = RedisStreamsBus(redis_url, prefix=f"t{time.time_ns()}")
+        await bus.publish(Event(topic="t", source="test", incident_id="inc-0"))
+        bus.subscribe("t", "notifier", None, observer=True)
+        assert await bus.in_flight_incidents() == set()
+        bus.subscribe("t", "worker", None)
+        assert await bus.in_flight_incidents() == {"inc-0"}
+        await bus.stop()
+
+    asyncio.run(run())
+
+
 def test_redis_consumer_name_is_stable_across_restarts(redis_url, monkeypatch):
     import redis
 

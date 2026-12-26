@@ -31,13 +31,14 @@ class Context:
 class Agent:
     name = "agent"
     subscriptions: tuple[str, ...] = ()
+    observer = False  # True for an agent that only watches; see EventBus.subscribe
 
     def __init__(self, ctx: Context):
         self.ctx = ctx
 
     def register(self) -> None:
         for topic in self.subscriptions:
-            self.ctx.bus.subscribe(topic, self.name, self.handle)
+            self.ctx.bus.subscribe(topic, self.name, self.handle, observer=self.observer)
 
     async def handle(self, event: Event) -> None:  # pragma: no cover - overridden
         raise NotImplementedError

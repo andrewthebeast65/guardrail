@@ -24,9 +24,14 @@ class EventBus(ABC):
     def __init__(self, audit: AuditLog | None = None):
         self.audit = audit or AuditLog()
         self._subs: list[tuple[str, str, Handler]] = []
+        self._observers: set[tuple[str, str]] = set()
 
-    def subscribe(self, topic: str, group: str, handler: Handler) -> None:
+    def subscribe(self, topic: str, group: str, handler: Handler, observer: bool = False) -> None:
+        """`observer` marks a subscriber that only watches (e.g. the notifier). Events it has not
+        handled yet do not move an incident forward, so `in_flight_incidents` ignores them."""
         self._subs.append((topic, group, handler))
+        if observer:
+            self._observers.add((topic, group))
 
     async def publish(self, event: Event) -> None:
         self.audit.write("event", **event.model_dump())
@@ -43,7 +48,8 @@ class EventBus(ABC):
                                          payload={"error": repr(exc), "event": event.model_dump()}))
 
     async def in_flight_incidents(self) -> set[str]:
-        """Incidents with events the bus still holds for a subscriber (queued, unread, or unacked).
+        """Incidents with events the bus still holds for a non-observer subscriber (queued, unread,
+        or unacked).
 
         Startup recovery skips these: the bus will (re)deliver their events on its own, and driving
         them a second time would run the same stage twice.
@@ -66,8 +72,8 @@ class InMemoryBus(EventBus):
         self._queues: dict[tuple[str, str], asyncio.Queue] = {}
         self._tasks: list[asyncio.Task] = []
 
-    def subscribe(self, topic: str, group: str, handler: Handler) -> None:
-        super().subscribe(topic, group, handler)
+    def subscribe(self, topic: str, group: str, handler: Handler, observer: bool = False) -> None:
+        super().subscribe(topic, group, handler, observer)
         self._queues[(topic, group)] = asyncio.Queue()
 
     async def _publish(self, event: Event) -> None:
@@ -85,8 +91,8 @@ class InMemoryBus(EventBus):
 
     async def in_flight_incidents(self) -> set[str]:
         # Nothing in memory survives a restart; this only sees events published before start().
-        return {e.incident_id for q in self._queues.values() for e in list(q._queue)  # noqa: SLF001
-                if e.incident_id}
+        return {e.incident_id for key, q in self._queues.items() if key not in self._observers
+                for e in list(q._queue) if e.incident_id}  # noqa: SLF001
 
     async def start(self) -> None:
         for topic, group, handler in self._subs:
@@ -219,7 +225,7 @@ class RedisStreamsBus(EventBus):
 
     async def in_flight_incidents(self) -> set[str]:
         ids: set[str] = set()
-        for topic, group in {(t, g) for t, g, _ in self._subs}:
+        for topic, group in {(t, g) for t, g, _ in self._subs} - self._observers:
             stream = self._stream(topic)
             await self._ensure_group(stream, group)
             msg_ids = [p["message_id"] for p in

@@ -56,19 +56,35 @@ curl -X POST localhost:8100/approvals/<id>/decision \
 | `--redis redis://localhost:6379/0` | Use the Redis Streams bus and keep incidents, approvals and learned baselines in Redis, so they survive a platform restart (`docker compose up redis`). On restart, unacked events are re-delivered and incidents left mid-pipeline are resumed. |
 | `--prometheus http://localhost:9090` | Read service health from Prometheus with PromQL instead of the service's own `/internal/metrics`. `docker compose up prometheus` scrapes the demo service's `/metrics` every 2 s (`deploy/prometheus.yml`). `--prometheus-job` sets the scrape job name (default `checkout`). Queries are scoped to the running release, so a rolled-back release's errors do not count against its replacement. The demo waits for Prometheus' first scrape of the fresh service, and of each new release, before it sends traffic. CI runs this mode against a real `prom/prometheus` container. |
 | `--sandbox docker` | Run tests in a locked-down container: no network, read-only root, no capabilities, your uid, CPU/memory/pid limits. Build the image first with `docker compose build sandbox-image`; the platform refuses to start without it. CI runs the isolation tests and the full demo in this mode. |
+| `--control-url https://guardrail.example` | Address of the control plane as approvers reach it, used in notifications. Default `http://localhost:<control-port>`. |
 
 Set `GITHUB_TOKEN` and pass a `github_repo` to `build()` to open real draft PRs; otherwise PRs are
 written to `.remediator/prs/` in the target repo.
 
+### Notifications
+
+Set either or both of these to hear about approval requests and escalations:
+
+```bash
+export REMEDIATOR_SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...   # Slack incoming webhook
+export REMEDIATOR_WEBHOOK_URL=https://ops.example/hooks/guardrail          # JSON POST to anything else
+export REMEDIATOR_WEBHOOK_SECRET=...                                       # optional: HMAC-signs the JSON
+```
+
+An approval message shows the diagnosis, the diff, when the request expires and the `curl` command
+that decides it. Messages only inform: nothing is approved by opening a link. Notifications contain
+source code (the diff), so point them at a channel that may see it. Receivers can check signatures with
+`remediator.notify.verify_signature`.
+
 ## Layout
 
 ```
-remediator/          platform: bus, policy, approvals, sandbox, reasoner, agents/, control-plane API
+remediator/          platform: bus, policy, approvals, sandbox, reasoner, agents/, notifications, control-plane API
 demo_service/        the monitored checkout service and its own test suite
 policy.yaml          guardrails
 deploy/              Prometheus scrape config for docker compose
 docs/                architecture and roadmap
-tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, and end-to-end pipeline tests
+tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

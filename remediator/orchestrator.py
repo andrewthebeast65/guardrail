@@ -2,16 +2,19 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from .agents import (Context, DiagnosisAgent, FixAgent, GateAgent, MonitorAgent, PRAgent, ReproAgent,
                      RollbackAgent, TriageAgent, VerifyAgent)
 from .agents.monitor import Thresholds
+from .agents.notifier import NotifierAgent
 from .approvals import ApprovalService
 from .audit import AuditLog
 from .bus import EventBus, InMemoryBus, RedisStreamsBus
 from .incidents import IncidentStore
 from .metrics import MetricsSource
+from .notify import Channel
 from .policy import Policy, PolicyEngine
 from .reasoner import Reasoner, make_reasoner
 from .recovery import Resume, resume_incidents
@@ -53,11 +56,14 @@ def build(service: ServiceClient, repo_root: str, policy: Policy | None = None, 
           reasoner: Reasoner | None = None, sandbox_runner: str = "local", redis_url: str | None = None,
           audit_path: str | None = None, thresholds: Thresholds | None = None, poll_interval_s: float = 2.0,
           github_repo: str | None = None, state: StateBackend | None = None,
-          redis_prefix: str = "remediator", metrics: MetricsSource | None = None) -> Platform:
+          redis_prefix: str = "remediator", metrics: MetricsSource | None = None,
+          notify: Sequence[Channel] = (), control_url: str | None = None) -> Platform:
     """Assemble a platform. With `redis_url`, the bus, incident/approval state and learned
     baselines live in Redis (unless `bus` or `state` are given explicitly), so a restart picks up where it left off.
     `metrics` is where the monitor reads health from (default: the service's `/internal/metrics`;
-    see `metrics.PrometheusMetricsSource`)."""
+    see `metrics.PrometheusMetricsSource`). `notify` lists the channels that hear about approval
+    requests and escalations (default: none; see `notify.channels_from_env`), and `control_url` is
+    the control plane's address as people reach it, used for links in those messages."""
     policy = policy or Policy()
     audit = AuditLog(audit_path)
     if bus is None:
@@ -70,5 +76,7 @@ def build(service: ServiceClient, repo_root: str, policy: Policy | None = None, 
                   github_repo=github_repo)
     agents = [TriageAgent(ctx), DiagnosisAgent(ctx), ReproAgent(ctx), FixAgent(ctx), VerifyAgent(ctx),
               GateAgent(ctx), PRAgent(ctx), RollbackAgent(ctx)]
+    if notify:
+        agents.append(NotifierAgent(ctx, notify, control_url))
     return Platform(ctx=ctx, agents=agents,
                     monitor=MonitorAgent(ctx, thresholds, poll_interval_s, metrics, state=state))

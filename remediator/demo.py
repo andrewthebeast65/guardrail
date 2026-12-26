@@ -21,6 +21,7 @@ import uvicorn
 
 from .agents.monitor import Thresholds
 from .metrics import PrometheusMetricsSource
+from .notify import channels_from_env
 from .orchestrator import Platform, build
 from .policy import Policy
 from .reasoner import make_reasoner
@@ -122,13 +123,15 @@ async def main(args) -> None:
         # first burst has no baseline and the last scrape still says the target is down.
         say(f"waiting for Prometheus at {args.prometheus} to scrape job={args.prometheus_job!r}")
         await asyncio.to_thread(metrics.wait_until_scraped, started, 60.0)
+    channels = channels_from_env()
     platform = build(svc, repo, policy=policy, reasoner=make_reasoner(args.reasoner),
                      # fresh Redis namespace per run so state from an earlier demo is not resumed
                      redis_url=args.redis, redis_prefix=f"remediator-demo-{int(time.time())}",
                      audit_path=os.path.join(workdir, "audit.jsonl"),
                      sandbox_runner=args.sandbox, poll_interval_s=1.0,
                      thresholds=Thresholds(min_requests=10, error_rate=0.05, p95_ms=400, cooldown_s=20),
-                     metrics=metrics)
+                     metrics=metrics, notify=channels,
+                     control_url=args.control_url or f"http://localhost:{args.control_port}")
     async def release_scraped() -> None:
         """With Prometheus, wait for its first scrape of a new release before sending traffic:
         the monitor scopes queries to the running release, whose series need a zero sample."""
@@ -139,7 +142,8 @@ async def main(args) -> None:
     serve(create_app(platform), args.control_port)
     await platform.start()
     say(f"service :{args.port}, control plane :{args.control_port}, reasoner={platform.ctx.reasoner.name}, "
-        f"bus={type(platform.ctx.bus).__name__}, sandbox={args.sandbox}, metrics={platform.monitor.metrics.name}")
+        f"bus={type(platform.ctx.bus).__name__}, sandbox={args.sandbox}, metrics={platform.monitor.metrics.name}, "
+        f"notify={','.join(c.name for c in channels) or 'off'}")
 
     # 1. latent code bug -> reproduce, fix, verify, PR
     say("scenario 1: marketing launched coupon WINTER25, which the service does not know")
@@ -200,6 +204,9 @@ def cli() -> None:
     p.add_argument("--workdir", default=".demo")
     p.add_argument("--port", type=int, default=8099)
     p.add_argument("--control-port", type=int, default=8100)
+    p.add_argument("--control-url", default=None, metavar="URL",
+                   help="address of the control plane as your approvers reach it, for links in "
+                        "notifications (default http://localhost:<control-port>)")
     p.add_argument("--approval-timeout", type=float, default=600)
     asyncio.run(main(p.parse_args()))
 
