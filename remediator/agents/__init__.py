@@ -1,3 +1,4 @@
+from .approval_watcher import ApprovalWatcher
 from .base import Context
 from .diagnosis import DiagnosisAgent
 from .fix import FixAgent
@@ -10,4 +11,4 @@ from .triage import TriageAgent
 from .verify import VerifyAgent
 
 __all__ = ["Context", "MonitorAgent", "TriageAgent", "DiagnosisAgent", "ReproAgent", "FixAgent",
-           "VerifyAgent", "GateAgent", "PRAgent", "RollbackAgent"]
+           "VerifyAgent", "GateAgent", "PRAgent", "RollbackAgent", "ApprovalWatcher"]

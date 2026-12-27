@@ -63,7 +63,7 @@ written to `.remediator/prs/` in the target repo.
 
 ### Notifications
 
-Set either or both of these to hear about approval requests and escalations:
+Set either or both of these to hear about approval requests, reminders and escalations:
 
 ```bash
 export REMEDIATOR_SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...   # Slack incoming webhook
@@ -72,7 +72,9 @@ export REMEDIATOR_WEBHOOK_SECRET=...                                       # opt
 ```
 
 An approval message shows the diagnosis, the diff, when the request expires and the `curl` command
-that decides it. Messages only inform: nothing is approved by opening a link. Notifications contain
+that decides it. If nobody has decided 15 minutes before the deadline, one reminder goes out; at the
+deadline the request expires, its action is dropped and the incident is escalated (`approval_timeout_s`
+and `approval_reminder_s` in `policy.yaml`). Messages only inform: nothing is approved by opening a link. Notifications contain
 source code (the diff), so point them at a channel that may see it. Receivers can check signatures with
 `remediator.notify.verify_signature`.
 
@@ -84,7 +86,7 @@ demo_service/        the monitored checkout service and its own test suite
 policy.yaml          guardrails
 deploy/              Prometheus scrape config for docker compose
 docs/                architecture and roadmap
-tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, and end-to-end pipeline tests
+tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

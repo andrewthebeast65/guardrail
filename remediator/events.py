@@ -17,6 +17,7 @@ class Topics:
     FIX_REJECTED = "fix.rejected"
     FIX_VERIFIED = "fix.verified"
     APPROVAL_REQUESTED = "approval.requested"
+    APPROVAL_REMINDER = "approval.reminder"
     APPROVAL_DECIDED = "approval.decided"
     PR_OPENED = "pr.opened"
     ACTION_EXECUTED = "action.executed"

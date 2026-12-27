@@ -23,7 +23,7 @@ Each item is a self-contained increment: code, tests, and docs together. Checked
 - [x] Rules: more fix signatures (None attribute access, ZeroDivisionError, missing dict key via .get)
 - [x] Verify Docker sandbox end to end in CI
 - [x] Slack/webhook notifier for approval requests and escalations
-- [ ] Remind approvers before an approval request expires, and escalate the incident when it does (today an expired request leaves it in `awaiting_approval` until a restart)
+- [x] Remind approvers before an approval request expires, and escalate the incident when it does
 - [ ] Web UI for incidents, timelines, diffs and one-click approve/deny
 - [ ] Canary analysis before declaring a rollback successful
 - [ ] Claude reasoner eval set: recorded incidents with expected diagnoses

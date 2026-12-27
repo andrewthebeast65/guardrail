@@ -1,6 +1,7 @@
 """Outbound notifications: tell humans when the platform needs them.
 
-A `Notification` is a small, curated summary of an event (an approval request or an escalation).
+A `Notification` is a small, curated summary of an event (an approval request, a
+reminder about one, or an escalation).
 A `Channel` delivers it: `SlackChannel` posts Block Kit to a Slack incoming webhook, and
 `WebhookChannel` posts signed JSON to any other endpoint. `agents/notifier.py` decides what to
 send and handles retries.
@@ -42,7 +43,7 @@ SLACK_SECTION_MAX = 3000
 class Notification(BaseModel):
     """What a human needs to know. `id` is the bus event id, so receivers can drop duplicates."""
     id: str
-    kind: Literal["approval_requested", "incident_escalated"]
+    kind: Literal["approval_requested", "approval_reminder", "incident_escalated"]
     ts: float = Field(default_factory=time.time)
     title: str
     text: str

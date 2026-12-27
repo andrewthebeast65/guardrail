@@ -50,6 +50,7 @@ class Policy(BaseModel):
     forbidden_actions: list[str] = ["merge_pr", "deploy", "force_push", "delete_branch", "scale_down"]
     approval_required: list[str] = ["open_pr", "rollback"]
     approval_timeout_s: int = 3600
+    approval_reminder_s: int = Field(default=900, ge=0)  # remind this long before expiry; 0 turns it off
     allow_bot_approvers: bool = False
     repo: RepoPolicy = Field(default_factory=RepoPolicy)
     patch: PatchPolicy = Field(default_factory=PatchPolicy)

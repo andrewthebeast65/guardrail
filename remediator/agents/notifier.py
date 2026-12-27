@@ -1,4 +1,4 @@
-"""Tells humans about approval requests and escalations. Informs only; never decides or acts."""
+"""Tells humans about approval requests, reminders and escalations. Informs only; never decides or acts."""
 from __future__ import annotations
 
 import asyncio
@@ -20,7 +20,7 @@ class NotifierAgent(Agent):
     then dropped. It never fails the incident: the request can still be decided through the control plane.
     """
     name = "notifier"
-    subscriptions = (Topics.APPROVAL_REQUESTED, Topics.ESCALATED)
+    subscriptions = (Topics.APPROVAL_REQUESTED, Topics.APPROVAL_REMINDER, Topics.ESCALATED)
     observer = True
 
     def __init__(self, ctx, channels: Sequence[Channel], control_url: str | None = None,
@@ -49,7 +49,7 @@ class NotifierAgent(Agent):
         On Redis a new consumer group reads its streams from the beginning, so the first start with
         notifications turned on replays old events, and a restart re-delivers unacked ones.
         """
-        if event.topic == Topics.APPROVAL_REQUESTED:
+        if event.topic in (Topics.APPROVAL_REQUESTED, Topics.APPROVAL_REMINDER):
             req = next((r for r in self.ctx.approvals.for_incident(event.incident_id)
                         if r.id == event.payload["id"]), None)
             if req is None:
@@ -70,10 +70,15 @@ class NotifierAgent(Agent):
                                    if self.control_url and inc else None)}
         where = f"{inc.service} {inc.kind.replace('_', ' ')}" if inc else str(event.incident_id)
         cause = (inc.context.get("diagnosis") or {}).get("summary") if inc else None
-        if event.topic == Topics.APPROVAL_REQUESTED:
+        if event.topic in (Topics.APPROVAL_REQUESTED, Topics.APPROVAL_REMINDER):
+            reminder = event.topic == Topics.APPROVAL_REMINDER
+            title = f"{p['action']} for {where}"
+            left = max(1, round((p["expires_at"] - time.time()) / 60))
             # Curated on purpose: test output and captured requests stay on the control plane.
             return Notification(
-                kind="approval_requested", title=f"Approval needed: {p['action']} for {where}",
+                kind="approval_reminder" if reminder else "approval_requested",
+                title=(f"Reminder, {left} min left to decide: {title}" if reminder
+                       else f"Approval needed: {title}"),
                 text=p["summary"] + (f"\nDiagnosis: {cause}" if cause else ""),
                 approval_id=p["id"], action=p["action"], expires_at=p["expires_at"],
                 diff=p["details"].get("diff"),

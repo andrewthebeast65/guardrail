@@ -3,7 +3,8 @@ autonomy: act_with_approval        # observe | propose | act_with_approval
 allowed_actions: [open_pr, rollback]
 forbidden_actions: [merge_pr, deploy, force_push, delete_branch, scale_down]
 approval_required: [open_pr, rollback]
-approval_timeout_s: 3600
+approval_timeout_s: 3600            # an undecided request expires, and its incident is escalated
+approval_reminder_s: 900            # remind approvers this long before expiry; 0 turns reminders off
 allow_bot_approvers: false          # the demo's --auto-approve flag overrides this, loudly
 
 repo:
