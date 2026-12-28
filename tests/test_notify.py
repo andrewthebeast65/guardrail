@@ -116,6 +116,7 @@ def test_approval_request_then_escalation_reach_a_real_endpoint(repo, service, r
     assert asked["kind"] == "approval_requested" and asked["approval_id"] == apr.id
     assert asked["severity"] == "sev1" and asked["service"] == "checkout"
     assert "+    if code not in COUPONS:" in asked["diff"]
+    assert asked["incident_url"] == f"http://cp.example:8100/#/incidents/{apr.incident_id}"  # the web UI
     assert asked["decision_url"] == f"http://cp.example:8100/approvals/{apr.id}/decision"
     assert "test_output" not in asked
     assert escalated["kind"] == "incident_escalated" and "want a different fix" in escalated["text"]

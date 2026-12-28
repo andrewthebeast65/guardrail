@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>guardrail</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/ui/style.css">
+<script src="/ui/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/">guardrail</a>
+  <span id="waiting" class="muted"></span>
+  <span id="connection" class="error" role="status"></span>
+</header>
+<div class="layout">
+  <nav id="incidents" aria-label="Incidents"></nav>
+  <main id="detail"></main>
+</div>
+<noscript>The web UI needs JavaScript. The JSON API is at /incidents and /approvals.</noscript>
+</body>
+</html>

@@ -96,9 +96,10 @@ async def approve_when_requested(platform: Platform, incident_id: str, auto: boo
         say("--auto-approve: approving as 'demo-auto-approver' (never do this outside a demo)")
         await platform.ctx.approvals.decide(apr.id, True, "demo-auto-approver", "demo", approver_is_bot=True)
     else:
-        say("waiting for a human. Approve with:\n  curl -X POST localhost:%d/approvals/%s/decision "
+        say("waiting for a human. Decide at http://localhost:%d/#/incidents/%s or with:\n"
+            "  curl -X POST localhost:%d/approvals/%s/decision "
             "-H 'content-type: application/json' -d '{\"approved\": true, \"approver\": \"<you>\"}'"
-            % (cp_port, apr.id))
+            % (cp_port, incident_id, cp_port, apr.id))
 
 
 async def main(args) -> None:
@@ -124,6 +125,7 @@ async def main(args) -> None:
         say(f"waiting for Prometheus at {args.prometheus} to scrape job={args.prometheus_job!r}")
         await asyncio.to_thread(metrics.wait_until_scraped, started, 60.0)
     channels = channels_from_env()
+    control_url = args.control_url or f"http://localhost:{args.control_port}"
     platform = build(svc, repo, policy=policy, reasoner=make_reasoner(args.reasoner),
                      # fresh Redis namespace per run so state from an earlier demo is not resumed
                      redis_url=args.redis, redis_prefix=f"remediator-demo-{int(time.time())}",
@@ -131,7 +133,8 @@ async def main(args) -> None:
                      sandbox_runner=args.sandbox, poll_interval_s=1.0,
                      thresholds=Thresholds(min_requests=10, error_rate=0.05, p95_ms=400, cooldown_s=20),
                      metrics=metrics, notify=channels,
-                     control_url=args.control_url or f"http://localhost:{args.control_port}")
+                     control_url=control_url)
+
     async def release_scraped() -> None:
         """With Prometheus, wait for its first scrape of a new release before sending traffic:
         the monitor scopes queries to the running release, whose series need a zero sample."""
@@ -139,9 +142,9 @@ async def main(args) -> None:
             await asyncio.to_thread(metrics.wait_until_scraped, time.time(), 30.0)
 
     from .api import create_app
-    serve(create_app(platform), args.control_port)
+    serve(create_app(platform, control_url), args.control_port)
     await platform.start()
-    say(f"service :{args.port}, control plane :{args.control_port}, reasoner={platform.ctx.reasoner.name}, "
+    say(f"service :{args.port}, control plane {control_url}, reasoner={platform.ctx.reasoner.name}, "
         f"bus={type(platform.ctx.bus).__name__}, sandbox={args.sandbox}, metrics={platform.monitor.metrics.name}, "
         f"notify={','.join(c.name for c in channels) or 'off'}")
 

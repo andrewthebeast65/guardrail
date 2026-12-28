@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from typing import TypeVar
 
 from .agents import (ApprovalWatcher, Context, DiagnosisAgent, FixAgent, GateAgent, MonitorAgent, PRAgent, ReproAgent,
                      RollbackAgent, TriageAgent, VerifyAgent)
@@ -23,6 +24,9 @@ from .service_client import ServiceClient
 from .state import RedisStateBackend, StateBackend
 
 
+T = TypeVar("T")
+
+
 @dataclass
 class Platform:
     ctx: Context
@@ -30,6 +34,24 @@ class Platform:
     approval_watcher: ApprovalWatcher
     agents: list
     resumed: list[Resume] = field(default_factory=list)
+    _loop: asyncio.AbstractEventLoop | None = field(default=None, repr=False)
+
+    async def call(self, fn: Callable[[], Awaitable[T]]) -> T:
+        """Await `fn()` on the event loop the platform runs on, from any loop or thread.
+
+        The control plane may be served from its own thread. The bus belongs to the platform's loop
+        (its Redis connections cannot be used from another one), so a decision published from the
+        serving loop could be saved as approved and then never reach the agent that acts on it.
+        """
+        loop = self._loop
+        if loop is None or loop is asyncio.get_running_loop():
+            return await fn()
+
+        async def run() -> T:
+            return await fn()
+
+        # Shielded: a client that hangs up must not cancel a decision between saving and publishing.
+        return await asyncio.shield(asyncio.wrap_future(asyncio.run_coroutine_threadsafe(run(), loop)))
 
     async def start(self, poll: bool = True, resume: bool | None = None) -> None:
         """Start consuming. With `resume` (default: policy `recovery.resume_on_start`), incidents a
@@ -44,6 +66,7 @@ class Platform:
             resume = self.ctx.policy.policy.recovery.resume_on_start
         # Ask the bus what it will re-deliver before it starts consuming, so nothing runs twice.
         in_flight = await self.ctx.bus.in_flight_incidents() if resume else set()
+        self._loop = asyncio.get_running_loop()
         await self.ctx.bus.start()
         if resume:
             self.resumed = await resume_incidents(self.ctx, in_flight)
@@ -52,6 +75,7 @@ class Platform:
             self.approval_watcher.start()
 
     async def stop(self) -> None:
+        self._loop = None
         await self.approval_watcher.stop()
         await self.monitor.stop()
         await self.ctx.bus.stop()

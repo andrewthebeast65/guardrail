@@ -66,7 +66,7 @@ class NotifierAgent(Agent):
             inc = None
         common = {"id": event.event_id, "ts": event.ts, "incident_id": event.incident_id,
                   "service": inc.service if inc else None, "severity": inc.severity if inc else None,
-                  "incident_url": (f"{self.control_url}/incidents/{event.incident_id}"
+                  "incident_url": (f"{self.control_url}/#/incidents/{event.incident_id}"
                                    if self.control_url and inc else None)}
         where = f"{inc.service} {inc.kind.replace('_', ' ')}" if inc else str(event.incident_id)
         cause = (inc.context.get("diagnosis") or {}).get("summary") if inc else None

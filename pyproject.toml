@@ -17,6 +17,9 @@ remediator-demo = "remediator.demo:cli"
 [tool.setuptools.packages.find]
 include = ["remediator*"]
 
+[tool.setuptools.package-data]
+remediator = ["ui/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
