@@ -29,6 +29,13 @@ rate_limits:
   max_open_incidents: 5
   max_rollbacks_per_hour: 2
 
+canary:                             # after a rollback, before the incident counts as mitigated
+  window_s: 30                      # the restored release must be clean this long, without a gap
+  interval_s: 5
+  min_requests: 20                  # per check; less traffic proves nothing
+  max_failed_checks: 3              # in total; then escalate
+  timeout_s: 300                    # no verdict by then is inconclusive: escalate
+
 recovery:
   resume_on_start: true             # re-drive incidents left mid-pipeline by a restart
   max_resumes: 2                    # per incident; then escalate instead of looping on a crash

@@ -22,6 +22,9 @@ class GateAgent(Agent):
             prev = inc.context.get("metrics", {}).get("previous_version")
             if not prev:
                 return await self.escalate(inc.id, "rollback recommended but no previous version known", event)
+            if prev in self._rolled_back_from(inc.service):
+                # After a rollback the "previous" release is the bad one: do not offer to go back to it.
+                return await self.escalate(inc.id, f"rollback to {prev} refused: it was rolled back itself", event)
             action = "rollback"
             summary = f"Roll back {inc.service} from {inc.context['metrics'].get('version')} to {prev}"
             details = {"to_version": prev, "diagnosis": dx.model_dump()}
@@ -36,3 +39,7 @@ class GateAgent(Agent):
         self.ctx.incidents.transition(inc.id, "awaiting_approval", action=action)
         await self.ctx.approvals.request(inc.id, action, summary, details, source=self.name,
                                          causation_id=event.event_id)
+
+    def _rolled_back_from(self, service: str) -> set[str]:
+        return {i.context["canary"]["from_version"] for i in self.ctx.incidents.all()
+                if i.service == service and "canary" in i.context}

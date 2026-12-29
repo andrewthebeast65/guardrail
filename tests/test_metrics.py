@@ -22,7 +22,7 @@ import pytest
 from remediator.agents.monitor import Thresholds
 from remediator.metrics import MetricsUnavailable, PrometheusMetricsSource, ServiceMetricsSource
 from remediator.orchestrator import build
-from remediator.policy import Policy
+from remediator.policy import CanaryPolicy, Policy
 from remediator.reasoner import RuleReasoner
 from remediator.service_client import TestClientServiceClient
 
@@ -375,12 +375,10 @@ def test_invalid_quantile_rejected():
 # --- the monitor and the pipeline on Prometheus -----------------------------------------------
 
 def make(repo, service, prom, **thresholds):
-    p = build(TestClientServiceClient(service), repo, policy=Policy(), reasoner=RuleReasoner(),
+    p = build(TestClientServiceClient(service), repo, policy=Policy(canary=CanaryPolicy(window_s=0.01, min_requests=5)),
+              reasoner=RuleReasoner(),
               thresholds=Thresholds(**{"min_requests": 5, "cooldown_s": 0, **thresholds}),
               metrics=source(prom))
-    for a in p.agents:
-        if a.name == "rollback":
-            a.settle_s = 0
     return p
 
 
@@ -398,6 +396,15 @@ def test_bad_deploy_detected_from_prometheus_and_rolled_back(repo, service, prom
         assert apr.action == "rollback" and apr.details["to_version"] == "1.4.0"
         await p.ctx.approvals.decide(apr.id, True, "alice")
         await p.ctx.bus.drain()
+        [inc] = p.ctx.incidents.all()
+        await p.canary.check_once()  # Prometheus still has the bad release's last scrape
+        assert inc.state == "canary" and inc.context["canary"]["last"]["verdict"] == "waiting"
+        prom.scrape()
+        send(service, 8)
+        prom.scrape()
+        await p.canary.check_once()
+        await asyncio.sleep(0.02)
+        await p.canary.check_once()
         await p.stop()
         return p
 
@@ -461,6 +468,9 @@ def test_rollback_does_not_reopen_on_the_restored_release(repo, service, prom):
         send(service, 8)
         prom.scrape()
         fired = await p.monitor.check_once()  # 1.4.0, deployed seconds ago, healthy traffic
+        await p.canary.check_once()
+        await asyncio.sleep(0.02)
+        await p.canary.check_once()
         await p.ctx.bus.drain()
         await p.stop()
         return p, fired

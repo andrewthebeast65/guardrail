@@ -5,17 +5,15 @@ import subprocess
 from remediator.agents.monitor import Thresholds
 from remediator.events import Topics
 from remediator.orchestrator import build
-from remediator.policy import Policy
+from remediator.policy import CanaryPolicy, Policy
 from remediator.reasoner import RuleReasoner
 from remediator.service_client import TestClientServiceClient
 
 
 def make(repo, service, **policy_kw):
+    policy_kw.setdefault("canary", CanaryPolicy(window_s=0.01, min_requests=5))
     p = build(TestClientServiceClient(service), repo, policy=Policy(**policy_kw), reasoner=RuleReasoner(),
               thresholds=Thresholds(min_requests=5, cooldown_s=0))
-    for a in p.agents:
-        if a.name == "rollback":
-            a.settle_s = 0
     return p
 
 
@@ -106,12 +104,21 @@ def test_bad_deploy_rolls_back(repo, service):
         assert apr.action == "rollback" and apr.details["to_version"] == "1.4.0"
         await p.ctx.approvals.decide(apr.id, True, "alice")
         await p.ctx.bus.drain()
+        [inc] = p.ctx.incidents.all()
+        assert inc.state == "canary"  # 1.4.0 is back and healthy, but has not served anything yet
+        await p.canary.check_once()
+        assert inc.state == "canary" and Topics.RESOLVED not in topics(p)
+        send(service, 6)
+        await p.canary.check_once()
+        await asyncio.sleep(0.02)
+        await p.canary.check_once()
         await p.stop()
         return p
 
     p = asyncio.run(run())
     [inc] = p.ctx.incidents.all()
-    assert inc.state == "mitigated"
+    assert inc.state == "mitigated" and inc.context["canary"]["status"] == "passed"
+    assert topics(p)[-2:] == [Topics.CANARY_COMPLETED, Topics.RESOLVED]
     assert service.get("/health").json()["version"] == "1.4.0"
 
 

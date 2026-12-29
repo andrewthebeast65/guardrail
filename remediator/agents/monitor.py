@@ -68,6 +68,16 @@ class MonitorAgent(Agent):
         Learns from the snapshot when it is trustworthy and clean: enough traffic, healthy, and
         nothing fired. A snapshot that fired is never learned, so an incident cannot become the
         new normal while it lasts.
+        """
+        found, trusted = self.judge(m)
+        if trusted and not found:
+            self.baselines.learn({s: float(m[s]) for s in SIGNALS}, m.get("by_path") or {}, self.clock())
+        return found
+
+    def judge(self, m: dict) -> tuple[dict[str, dict], bool]:
+        """What `assess` would report, without learning from it, and whether the snapshot can be
+        compared with the baselines at all (enough traffic, healthy). The canary after a rollback
+        uses this to hold the restored release to the same standard.
 
         Routes are judged against their baselines only: the static ceilings are service-level
         objectives, and a route may be slower than them by design.
@@ -101,10 +111,7 @@ class MonitorAgent(Agent):
             found[kind] = {"signal": signal, "value": m[signal], "reasons": reasons, "ceiling": ceiling,
                            "baseline": verdict.model_dump() if verdict is not None else None,
                            "routes": routes.get(signal, [])}
-
-        if judged and not found:
-            self.baselines.learn({s: float(m[s]) for s in SIGNALS}, by_path, now)
-        return found
+        return found, judged
 
     def evaluate(self, m: dict) -> list[str]:
         return list(self.assess(m))

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from dataclasses import dataclass
 from typing import Any
@@ -13,6 +14,8 @@ from ..policy import PolicyEngine
 from ..reasoner import Reasoner
 from ..sandbox import Sandbox
 from ..service_client import ServiceClient
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -66,3 +69,31 @@ class Agent:
     @staticmethod
     async def blocking(fn, *args, **kwargs):
         return await asyncio.to_thread(fn, *args, **kwargs)
+
+
+class PollingAgent(Agent):
+    """An agent driven by a timer instead of events: runs `check_once` every `interval_s`."""
+
+    def __init__(self, ctx: Context, interval_s: float):
+        super().__init__(ctx)
+        self.interval_s = interval_s
+        self._task: asyncio.Task | None = None
+
+    async def check_once(self) -> None:  # pragma: no cover - overridden
+        raise NotImplementedError
+
+    async def _loop(self) -> None:
+        while True:
+            try:
+                await self.check_once()
+            except Exception:
+                log.exception("%s check failed", self.name)
+            await asyncio.sleep(self.interval_s)
+
+    def start(self) -> None:
+        self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)

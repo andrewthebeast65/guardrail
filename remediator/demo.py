@@ -23,7 +23,7 @@ from .agents.monitor import Thresholds
 from .metrics import PrometheusMetricsSource
 from .notify import channels_from_env
 from .orchestrator import Platform, build
-from .policy import Policy
+from .policy import CanaryPolicy, Policy
 from .reasoner import make_reasoner
 from .service_client import HttpServiceClient
 
@@ -117,6 +117,8 @@ async def main(args) -> None:
     policy = Policy.load(os.path.join(ROOT, "policy.yaml"))
     if args.auto_approve:
         policy.allow_bot_approvers = True
+    # Shorter than policy.yaml, to keep the demo short.
+    policy.canary = CanaryPolicy(window_s=5, interval_s=1, min_requests=10, max_failed_checks=3, timeout_s=90)
     metrics = (PrometheusMetricsSource(args.prometheus, job=args.prometheus_job, window_s=30)
                if args.prometheus else None)
     if metrics:
@@ -164,13 +166,18 @@ async def main(args) -> None:
     await asyncio.to_thread(traffic, svc, 15)
     inc2 = await wait_for(platform, lambda i: i.kind == "deploy_regression")
     await approve_when_requested(platform, inc2.id, args.auto_approve, args.control_port)
-    inc2 = await wait_for(platform, lambda i: i.id == inc2.id and i.state in ("mitigated", "escalated"),
+    inc2 = await wait_for(platform, lambda i: i.id == inc2.id and i.state in ("canary", "escalated"),
                           timeout=args.approval_timeout)
-    say(f"{inc2.id} -> {inc2.state}")
+    if inc2.state == "canary":
+        say(f"{inc2.id}: rolled back to 1.4.0, watching it under live traffic before calling it mitigated")
+        await release_scraped()  # the rollback restarted 1.4.0's counters
+        while inc2.state == "canary":  # ends by itself: the canary times out
+            await asyncio.to_thread(traffic, svc, 3)
+            await asyncio.sleep(0.5)
+    say(f"{inc2.id} -> {inc2.state}: {(inc2.context.get('canary') or {}).get('reason', '')}")
 
     # 3. slow dependency behind an N+1 -> find it in the traces, batch the calls, PR
     say("scenario 3: inventory database slows down, and checkout calls it once per item")
-    await release_scraped()  # the rollback restarted 1.4.0's counters
     await asyncio.to_thread(svc.post, "/internal/faults", {"inventory_latency_ms": 120})
     await asyncio.to_thread(traffic, svc, 12, 0.0, 4)
     inc3 = await wait_for(platform, lambda i: i.kind == "latency_spike")

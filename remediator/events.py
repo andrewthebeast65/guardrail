@@ -21,6 +21,7 @@ class Topics:
     APPROVAL_DECIDED = "approval.decided"
     PR_OPENED = "pr.opened"
     ACTION_EXECUTED = "action.executed"
+    CANARY_COMPLETED = "canary.completed"
     POLICY_VIOLATION = "policy.violation"
     ESCALATED = "incident.escalated"
     RESOLVED = "incident.resolved"

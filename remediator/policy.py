@@ -7,7 +7,7 @@ import time
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from . import patching
 from .events import Patch
@@ -44,6 +44,21 @@ class RecoveryPolicy(BaseModel):
     max_resumes: int = 2  # per incident; past this a restart escalates instead of re-driving
 
 
+class CanaryPolicy(BaseModel):
+    """How a restored release must behave before its rollback counts as a success; see agents/canary.py."""
+    window_s: float = Field(default=30, gt=0)      # clean for this long, without a gap
+    interval_s: float = Field(default=5, gt=0)
+    min_requests: int = Field(default=20, ge=1)    # a check with less traffic proves nothing
+    max_failed_checks: int = Field(default=3, ge=1)
+    timeout_s: float = 300                         # then the result is inconclusive
+
+    @model_validator(mode="after")
+    def _window_fits(self) -> "CanaryPolicy":
+        if self.timeout_s <= self.window_s:
+            raise ValueError("canary.timeout_s must be longer than canary.window_s, or no canary can pass")
+        return self
+
+
 class Policy(BaseModel):
     autonomy: Literal["observe", "propose", "act_with_approval"] = "act_with_approval"
     allowed_actions: list[str] = ["open_pr", "rollback"]
@@ -56,6 +71,7 @@ class Policy(BaseModel):
     patch: PatchPolicy = Field(default_factory=PatchPolicy)
     verification: VerificationPolicy = Field(default_factory=VerificationPolicy)
     rate_limits: RateLimits = Field(default_factory=RateLimits)
+    canary: CanaryPolicy = Field(default_factory=CanaryPolicy)
     recovery: RecoveryPolicy = Field(default_factory=RecoveryPolicy)
 
     @classmethod

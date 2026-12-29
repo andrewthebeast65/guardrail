@@ -24,7 +24,9 @@ The demo starts the checkout service and the platform, then breaks the service t
    generated regression test, patches `app/pricing.py` to return 422 instead, verifies the full suite,
    and (after approval) commits a `remediation/<incident>` branch with the fix and the test.
 2. **Bad deploy.** Release 1.5.0 fails health checks. The platform proposes a rollback to 1.4.0,
-   executes it after approval, and confirms recovery.
+   executes it after approval, and then watches 1.4.0 under live traffic. Only a clean window makes the
+   incident mitigated; a restored release that misbehaves, or gets too little traffic to tell, is
+   escalated (`canary` in `policy.yaml`; the demo uses a shorter window).
 3. **Latency.** The inventory database slows down, and `/checkout` calls it once per item. The platform
    finds the N+1 in the request traces, reproduces it by counting calls, and proposes a patch to
    `app/inventory.py` that makes one batched call. Slowness with no such pattern in the code is
@@ -95,7 +97,7 @@ demo_service/        the monitored checkout service and its own test suite
 policy.yaml          guardrails
 deploy/              Prometheus scrape config for docker compose
 docs/                architecture and roadmap
-tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, control plane, and end-to-end pipeline tests
+tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, canary analysis, control plane, and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

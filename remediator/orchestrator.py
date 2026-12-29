@@ -6,8 +6,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import TypeVar
 
-from .agents import (ApprovalWatcher, Context, DiagnosisAgent, FixAgent, GateAgent, MonitorAgent, PRAgent, ReproAgent,
-                     RollbackAgent, TriageAgent, VerifyAgent)
+from .agents import (ApprovalWatcher, CanaryAgent, Context, DiagnosisAgent, FixAgent, GateAgent, MonitorAgent, PRAgent,
+                     ReproAgent, RollbackAgent, TriageAgent, VerifyAgent)
 from .agents.monitor import Thresholds
 from .agents.notifier import NotifierAgent
 from .approvals import ApprovalService
@@ -32,6 +32,7 @@ class Platform:
     ctx: Context
     monitor: MonitorAgent
     approval_watcher: ApprovalWatcher
+    canary: CanaryAgent
     agents: list
     resumed: list[Resume] = field(default_factory=list)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, repr=False)
@@ -56,8 +57,8 @@ class Platform:
     async def start(self, poll: bool = True, resume: bool | None = None) -> None:
         """Start consuming. With `resume` (default: policy `recovery.resume_on_start`), incidents a
         previous run left mid-pipeline are re-driven or escalated; see `recovery.py`.
-        With `poll=False` neither the monitor nor the approval watcher runs on its own timer; call
-        their `check_once` instead.
+        With `poll=False` the monitor, the approval watcher and the canary do not run on their own
+        timers; call their `check_once` instead.
         Raises `SandboxUnavailable` before consuming anything if the sandbox cannot run."""
         await asyncio.to_thread(self.ctx.sandbox.preflight)
         for a in self.agents:
@@ -73,9 +74,11 @@ class Platform:
         if poll:
             self.monitor.start()
             self.approval_watcher.start()
+            self.canary.start()
 
     async def stop(self) -> None:
         self._loop = None
+        await self.canary.stop()
         await self.approval_watcher.stop()
         await self.monitor.stop()
         await self.ctx.bus.stop()
@@ -107,5 +110,6 @@ def build(service: ServiceClient, repo_root: str, policy: Policy | None = None, 
               GateAgent(ctx), PRAgent(ctx), RollbackAgent(ctx)]
     if notify:
         agents.append(NotifierAgent(ctx, notify, control_url))
-    return Platform(ctx=ctx, agents=agents, approval_watcher=ApprovalWatcher(ctx),
-                    monitor=MonitorAgent(ctx, thresholds, poll_interval_s, metrics, state=state))
+    monitor = MonitorAgent(ctx, thresholds, poll_interval_s, metrics, state=state)
+    return Platform(ctx=ctx, agents=agents, approval_watcher=ApprovalWatcher(ctx), monitor=monitor,
+                    canary=CanaryAgent(ctx, monitor))

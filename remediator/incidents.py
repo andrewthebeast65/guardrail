@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from .state import INCIDENTS, StateBackend
 
 State = Literal["open", "diagnosing", "reproducing", "fixing", "verifying", "awaiting_approval",
-                "mitigating", "pr_opened", "mitigated", "escalated", "resolved"]
+                "mitigating", "canary", "pr_opened", "mitigated", "escalated", "resolved"]
 
 
 class Incident(BaseModel):

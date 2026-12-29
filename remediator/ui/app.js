@@ -85,7 +85,18 @@ const stateLabel = (state) => h("span", { class: `state ${state}` }, words(state
 
 // ---- incident detail ----
 
-const SECTIONS = ["head", "diagnosis", "decision", "change", "timeline"];
+function drawCanary(c) {
+  const verdict = { running: `Watching ${c.to_version} before the rollback counts as a success.`,
+    passed: `${c.to_version} passed`, failed: `${c.to_version} failed`,
+    inconclusive: `No verdict on ${c.to_version}` }[c.status];
+  const why = c.last?.reason;
+  return [h("h2", {}, "Canary after rollback"),
+    h("p", {}, c.status === "running" ? verdict : `${verdict}: ${c.reason}.`),
+    c.status === "running" && why && h("p", {}, `Last check: ${why}.`),
+    h("p", { class: "muted" }, `${c.checks} checks, ${c.clean_checks} clean, ${c.failed_checks} failed.`)];
+}
+
+const SECTIONS = ["head", "diagnosis", "decision", "canary", "change", "timeline"];
 
 function drawDetail(inc) {
   const main = $("detail");
@@ -116,6 +127,8 @@ function drawDetail(inc) {
   const outcome = inc.timeline.findLast((t) => t.branch) || null;
   draw(at.decision, [approval, outcome, form.busy, form.error], () => drawDecision(approval, outcome));
   updateExpiry(approval);
+
+  draw(at.canary, ctx.canary || null, () => ctx.canary ? drawCanary(ctx.canary) : []);
 
   // For a pending request, show exactly what was submitted for approval.
   const diff = approval?.details.diff || ctx.diff;

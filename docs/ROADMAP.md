@@ -25,7 +25,7 @@ Each item is a self-contained increment: code, tests, and docs together. Checked
 - [x] Slack/webhook notifier for approval requests and escalations
 - [x] Remind approvers before an approval request expires, and escalate the incident when it does
 - [x] Web UI for incidents, timelines, diffs and one-click approve/deny
-- [ ] Canary analysis before declaring a rollback successful
+- [x] Canary analysis before declaring a rollback successful
 - [ ] Claude reasoner eval set: recorded incidents with expected diagnoses
 - [ ] Second demo service and cross-service correlation (dependency graph)
 - [ ] Kubernetes deployment (Helm chart) for the platform and demo service

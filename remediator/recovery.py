@@ -13,6 +13,8 @@ Re-driving is deliberately conservative:
   executed a second time: if a decision was recorded but its action did not finish (PR or
   rollback interrupted), the incident is escalated for a human to check, because the action may
   already have partly happened.
+- A rollback that finished and was under canary observation is observed again from the start;
+  that only reads metrics.
 - Each incident can be resumed at most `recovery.max_resumes` times, so a stage that crashes the
   process cannot restart-loop forever; past that it is escalated.
 """
@@ -88,6 +90,10 @@ async def resume_incidents(ctx: Context, in_flight: set[str] | None = None) -> l
             continue
         if inc.id in in_flight:
             out.append(Resume(inc.id, inc.state, "wait", "bus is re-delivering its events"))
+            continue
+        if inc.state == "canary":
+            # The rollback is done and only being observed; the canary agent starts that over itself.
+            out.append(Resume(inc.id, inc.state, "wait", "canary observation starts over"))
             continue
         plan = _plan(ctx, inc)
         if plan is None:
