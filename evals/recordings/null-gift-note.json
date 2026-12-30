@@ -1,0 +1,218 @@
+{
+  "id": "inc-a437146f",
+  "service": "checkout",
+  "kind": "error_spike",
+  "signature": "checkout:error_spike:AttributeError@app/pricing.py:gift_note",
+  "severity": "sev2",
+  "state": "open",
+  "opened_at": 1798600663.1487186,
+  "context": {
+    "metrics": {
+      "window_s": 30.0,
+      "requests": 10,
+      "errors": 4,
+      "error_rate": 0.4,
+      "p95_ms": 3.0,
+      "by_path": {
+        "/checkout": {
+          "requests": 10,
+          "errors": 4,
+          "max_ms": 2.9862089999710406,
+          "p95_ms": 3.0
+        }
+      },
+      "version": "1.4.0",
+      "previous_version": null,
+      "deployed_at": 1798600662.9683318,
+      "healthy": true,
+      "source": "service"
+    },
+    "errors": [
+      {
+        "ts": 1798600663.0492249,
+        "type": "AttributeError",
+        "message": "'NoneType' object has no attribute 'strip'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "gift_note": null
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"gift_note\": pricing.gift_note(req),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 28,
+            "func": "gift_note",
+            "code": "return req.gift_note.strip()"
+          }
+        ]
+      },
+      {
+        "ts": 1798600663.0530376,
+        "type": "AttributeError",
+        "message": "'NoneType' object has no attribute 'strip'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "gift_note": null
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"gift_note\": pricing.gift_note(req),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 28,
+            "func": "gift_note",
+            "code": "return req.gift_note.strip()"
+          }
+        ]
+      },
+      {
+        "ts": 1798600663.0565598,
+        "type": "AttributeError",
+        "message": "'NoneType' object has no attribute 'strip'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "gift_note": null
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"gift_note\": pricing.gift_note(req),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 28,
+            "func": "gift_note",
+            "code": "return req.gift_note.strip()"
+          }
+        ]
+      },
+      {
+        "ts": 1798600663.0598626,
+        "type": "AttributeError",
+        "message": "'NoneType' object has no attribute 'strip'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "gift_note": null
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"gift_note\": pricing.gift_note(req),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 28,
+            "func": "gift_note",
+            "code": "return req.gift_note.strip()"
+          }
+        ]
+      }
+    ],
+    "detection": {
+      "signal": "error_rate",
+      "value": 0.4,
+      "reasons": [
+        "ceiling"
+      ],
+      "ceiling": 0.05,
+      "baseline": {
+        "signal": "error_rate",
+        "value": 0.4,
+        "ready": false,
+        "anomalous": false,
+        "baseline": null,
+        "spread": null,
+        "threshold": null,
+        "samples": 0,
+        "seasonal": false
+      },
+      "routes": []
+    },
+    "spans": null
+  },
+  "timeline": [
+    {
+      "ts": 1798600663.148726,
+      "what": "opened",
+      "anomaly": "4f54979a0f90"
+    }
+  ],
+  "fix_attempts": 0
+}

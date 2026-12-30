@@ -31,6 +31,18 @@ class Context:
     github_repo: str | None = None  # "owner/name"; None means dry-run PRs
 
 
+def read_sources(repo_root: str, paths: list[str]) -> dict[str, str]:
+    """Contents of the given repo-relative files; paths that leave the repo or do not exist are skipped."""
+    out = {}
+    root = os.path.realpath(repo_root)
+    for rel in paths:
+        full = os.path.realpath(os.path.join(root, rel))
+        if full.startswith(root + os.sep) and os.path.isfile(full):
+            with open(full) as f:
+                out[rel] = f.read()
+    return out
+
+
 class Agent:
     name = "agent"
     subscriptions: tuple[str, ...] = ()
@@ -58,13 +70,7 @@ class Agent:
         await self.emit(Topics.ESCALATED, incident_id, {"reason": reason, **extra}, cause)
 
     def read_sources(self, paths: list[str]) -> dict[str, str]:
-        out = {}
-        for rel in paths:
-            full = os.path.realpath(os.path.join(self.ctx.repo_root, rel))
-            if full.startswith(os.path.realpath(self.ctx.repo_root) + os.sep) and os.path.isfile(full):
-                with open(full) as f:
-                    out[rel] = f.read()
-        return out
+        return read_sources(self.ctx.repo_root, paths)
 
     @staticmethod
     async def blocking(fn, *args, **kwargs):

@@ -34,7 +34,8 @@ The demo starts the checkout service and the platform, then breaks the service t
 
 Without Claude, a rules engine writes the fixes. For exceptions it handles missing dict keys, attribute
 access on None and division by zero, and only when the captured request shows that the client sent the
-bad value; anything else is reproduced and then escalated. See `remediator/signatures.py`.
+bad value; anything else is reproduced and then escalated. An unreachable dependency (connection refused,
+timeout) is escalated as an outage. See `remediator/signatures.py`.
 
 The monitor learns what normal looks like for each signal (an EWMA baseline of error rate and p95
 latency, optionally per hour of day), for the service and for each busy route, and fires on a step
@@ -82,6 +83,25 @@ and `approval_reminder_s` in `policy.yaml`). The message links to the incident i
 source code (the diff), so point them at a channel that may see it. Receivers can check signatures with
 `remediator.notify.verify_signature`.
 
+### Evaluating a reasoner
+
+`evals/` holds recorded incidents whose correct handling is known: client errors, a prompt injection in
+a request, a database outage, a bad deploy, an N+1 and others. Each answer is graded on category,
+action, suspected files, stated cause, whether its repro fails on the broken service, and whether its fix
+survives policy, the full suite and a holdout test the reasoner never sees.
+
+```bash
+python -m remediator.evals                     # the rules engine; runs in CI
+python -m remediator.evals --reasoner claude   # Claude; calls the API (--model picks another model)
+```
+
+The rules engine passes 55 of 56 checks. The miss is a documented gap: it will not guess a fix for a
+field that no request model declares. Claude has not been scored yet. The exit code is non-zero when a
+check fails that is not a listed gap, or when a listed gap starts passing.
+
+To add a case, write `evals/cases/<name>.yaml` and run `python -m remediator.evals --record --case <name>`.
+Record again after changing the demo service; a test fails if a recording no longer matches its source.
+
 ### Who can approve
 
 The control plane has no login: anyone who can reach its port can decide, and the approver name is
@@ -95,9 +115,10 @@ websites cannot use an approver's browser to decide or to read incidents (see th
 remediator/          platform: bus, policy, approvals, sandbox, reasoner, agents/, notifications, control-plane API and web UI (ui/)
 demo_service/        the monitored checkout service and its own test suite
 policy.yaml          guardrails
+evals/               recorded incidents with expected diagnoses, for scoring a reasoner
 deploy/              Prometheus scrape config for docker compose
 docs/                architecture and roadmap
-tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, canary analysis, control plane, and end-to-end pipeline tests
+tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, canary analysis, reasoner evals, control plane, and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

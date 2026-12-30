@@ -22,6 +22,10 @@ from .tracing import MIN_REPEATS, slowest_path
 
 log = logging.getLogger(__name__)
 
+# A dependency that cannot be reached is an outage, not a bug in the line that called it.
+UNREACHABLE = {"ConnectionError", "ConnectionRefusedError", "ConnectionResetError", "ConnectionAbortedError",
+               "BrokenPipeError", "TimeoutError"}
+
 
 class Reasoner(Protocol):
     name: str
@@ -125,6 +129,13 @@ class RuleReasoner:
         err = _top_error(incident)
         if kind == "error_spike" and err and err.get("frames"):
             frame = err["frames"][-1]
+            if err["type"] in UNREACHABLE:
+                return Diagnosis(
+                    category="infra",
+                    summary=f"A dependency called from {frame['func']} ({frame['file']}:{frame['line']}) is unreachable.",
+                    root_cause=f"`{frame['code']}` raised {err['type']}({err['message']}). Check the dependency and "
+                               "the network path to it; no code change here brings it back.",
+                    suspected_files=[], confidence=0.6, recommended_action="escalate")
             return Diagnosis(
                 category="code_bug",
                 summary=f"Unhandled {err['type']} in {frame['func']} ({frame['file']}:{frame['line']}).",

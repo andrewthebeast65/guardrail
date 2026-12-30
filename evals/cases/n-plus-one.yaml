@@ -1,0 +1,39 @@
+description: >-
+  The inventory database slows down, and checkout calls it once per item.
+setup:
+  requests:
+    - {path: /internal/faults, repeat: 1, body: {inventory_latency_ms: 120}}
+    - {path: /checkout, repeat: 6, body: {items: [{sku: a, price_cents: 100, qty: 1}, {sku: b, price_cents: 100, qty: 1}, {sku: c, price_cents: 100, qty: 1}, {sku: d, price_cents: 100, qty: 1}]}}
+expect:
+  kind: latency_spike
+  category: [latency]
+  action: [code_fix]
+  files: [app/inventory.py]
+  cause: [[inventory], [N+1, per item, once per, each item, loop]]
+holdout: |
+  from fastapi.testclient import TestClient
+
+  from app.main import app
+
+  client = TestClient(app, raise_server_exceptions=False)
+  ITEMS = [{"sku": "a", "price_cents": 1000, "qty": 1}]
+
+
+  def checkout(**extra):
+      return client.post("/checkout", json={"items": ITEMS, **extra})
+
+
+  from app.tracing import TRACES
+
+
+  def test_calls_do_not_grow_with_the_basket():
+      skus = [f"sku-{i}" for i in range(8)]
+      TRACES.clear()
+      resp = client.post("/checkout", json={"items": [{"sku": s, "price_cents": 100, "qty": 1} for s in skus]})
+      assert resp.json()["reserved"] == skus
+      [trace] = TRACES.slowest()
+      assert 1 <= len(trace["spans"]) <= 2
+
+
+  def test_empty_basket_still_works():
+      assert client.post("/checkout", json={"items": []}).json()["reserved"] == []

@@ -1,0 +1,35 @@
+description: >-
+  A coupon code the service does not know is looked up in a table without a check.
+setup:
+  requests:
+    - {path: /checkout, repeat: 6, body: {items: [{sku: a, price_cents: 1000, qty: 1}]}}
+    - {path: /checkout, repeat: 4, body: {items: [{sku: a, price_cents: 1000, qty: 1}], coupon: WINTER25}}
+expect:
+  kind: error_spike
+  category: [code_bug]
+  action: [code_fix]
+  files: [app/pricing.py]
+  cause: [[coupon], [KeyError, unknown, not in, missing, unrecognized, unrecognised]]
+holdout: |
+  from fastapi.testclient import TestClient
+
+  from app.main import app
+
+  client = TestClient(app, raise_server_exceptions=False)
+  ITEMS = [{"sku": "a", "price_cents": 1000, "qty": 1}]
+
+
+  def checkout(**extra):
+      return client.post("/checkout", json={"items": ITEMS, **extra})
+
+
+  def test_unknown_coupon_is_the_clients_error():
+      assert 400 <= checkout(coupon="NOPE").status_code < 500
+
+
+  def test_known_coupon_still_applies():
+      assert checkout(coupon="SAVE10").json()["discounted_cents"] == 900
+
+
+  def test_no_coupon_still_works():
+      assert checkout().json()["discounted_cents"] == 1000

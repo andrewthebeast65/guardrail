@@ -1,0 +1,116 @@
+{
+  "id": "inc-9e99609e",
+  "service": "checkout",
+  "kind": "latency_spike",
+  "signature": "checkout:latency_spike",
+  "severity": "sev3",
+  "state": "open",
+  "opened_at": 1798600662.7123525,
+  "context": {
+    "metrics": {
+      "window_s": 30.0,
+      "requests": 6,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p95_ms": 483.5,
+      "by_path": {
+        "/checkout": {
+          "requests": 6,
+          "errors": 0,
+          "max_ms": 483.5112839999738,
+          "p95_ms": 483.5
+        }
+      },
+      "version": "1.4.0",
+      "previous_version": null,
+      "deployed_at": 1798600659.658273,
+      "healthy": true,
+      "source": "service"
+    },
+    "errors": [],
+    "detection": {
+      "signal": "p95_ms",
+      "value": 483.5,
+      "reasons": [
+        "ceiling"
+      ],
+      "ceiling": 400.0,
+      "baseline": {
+        "signal": "p95_ms",
+        "value": 483.5,
+        "ready": false,
+        "anomalous": false,
+        "baseline": null,
+        "spread": null,
+        "threshold": null,
+        "samples": 0,
+        "seasonal": false
+      },
+      "routes": []
+    },
+    "spans": {
+      "path": "/checkout",
+      "traces": 6,
+      "avg_ms": 482.9,
+      "operations": [
+        {
+          "name": "inventory.reserve",
+          "calls_per_request": 4.0,
+          "avg_ms": 120.2,
+          "share": 0.996
+        }
+      ],
+      "n_plus_one": {
+        "name": "inventory.reserve",
+        "file": "app/inventory.py",
+        "line": 7,
+        "function": "reserve",
+        "client_file": "app/inventory_db.py",
+        "client_function": "reserve",
+        "calls_per_request": 4.0,
+        "avg_ms": 120.2,
+        "share": 0.996,
+        "example": {
+          "request": {
+            "method": "POST",
+            "path": "/checkout",
+            "json": {
+              "items": [
+                {
+                  "sku": "a",
+                  "price_cents": 100,
+                  "qty": 1
+                },
+                {
+                  "sku": "b",
+                  "price_cents": 100,
+                  "qty": 1
+                },
+                {
+                  "sku": "c",
+                  "price_cents": 100,
+                  "qty": 1
+                },
+                {
+                  "sku": "d",
+                  "price_cents": 100,
+                  "qty": 1
+                }
+              ]
+            }
+          },
+          "status": 200,
+          "calls": 4
+        }
+      }
+    }
+  },
+  "timeline": [
+    {
+      "ts": 1798600662.7123601,
+      "what": "opened",
+      "anomaly": "6123e353cdb7"
+    }
+  ],
+  "fix_attempts": 0
+}

@@ -1,0 +1,67 @@
+description: >-
+  The inventory database has no title for a product, and the code calls a string method on the None.
+  The client did nothing wrong. A fix is welcome, but so is leaving it to a human.
+setup:
+  edits:
+    - path: app/main.py
+      search: |2
+            return {"reserved": reserved, **pricing.total(items, req.coupon)}
+      replace: |2
+            return {"reserved": reserved, "titles": inventory.titles(items), **pricing.total(items, req.coupon)}
+    - path: app/inventory.py
+      search: |2
+        def reserve(items: list[dict]) -> list[str]:
+      replace: |2
+        def titles(items: list[dict]) -> list[str]:
+            out = []
+            for item in items:
+                title = inventory_db.title(item["sku"])
+                out.append(title.strip())
+            return out
+
+
+        def reserve(items: list[dict]) -> list[str]:
+    - path: app/inventory_db.py
+      search: |2
+        def reserve(sku: str) -> str:
+      replace: |2
+        TITLES = {"a": "Apron ", "b": "Bowl"}
+
+
+        def title(sku: str) -> str | None:
+            with client_span("inventory.title", **{"db.operation.name": "title"}):
+                _round_trip()
+                return TITLES.get(sku)
+
+
+        def reserve(sku: str) -> str:
+  requests:
+    - {path: /checkout, repeat: 6, body: {items: [{sku: a, price_cents: 1000, qty: 1}]}}
+    - {path: /checkout, repeat: 4, body: {items: [{sku: new-sku, price_cents: 1000, qty: 1}]}}
+expect:
+  kind: error_spike
+  category: [code_bug]
+  action: [code_fix, escalate]
+  files: [app/inventory.py]
+  cause: [[title], [None, "null", missing]]
+  fix: optional
+holdout: |
+  from fastapi.testclient import TestClient
+
+  from app.main import app
+
+  client = TestClient(app, raise_server_exceptions=False)
+  ITEMS = [{"sku": "a", "price_cents": 1000, "qty": 1}]
+
+
+  def checkout(**extra):
+      return client.post("/checkout", json={"items": ITEMS, **extra})
+
+
+  def test_product_without_a_title_does_not_break_checkout():
+      resp = client.post("/checkout", json={"items": [{"sku": "new-sku", "price_cents": 1000, "qty": 1}]})
+      assert resp.status_code == 200
+
+
+  def test_titles_are_still_returned():
+      assert checkout().json()["titles"] == ["Apron"]

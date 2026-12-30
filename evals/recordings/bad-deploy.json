@@ -1,0 +1,213 @@
+{
+  "id": "inc-42bce6c6",
+  "service": "checkout",
+  "kind": "deploy_regression",
+  "signature": "checkout:deploy_regression:1.5.0",
+  "severity": "sev1",
+  "state": "open",
+  "opened_at": 1798600658.5251634,
+  "context": {
+    "metrics": {
+      "window_s": 30.0,
+      "requests": 8,
+      "errors": 8,
+      "error_rate": 1.0,
+      "p95_ms": 2.9,
+      "by_path": {
+        "/checkout": {
+          "requests": 8,
+          "errors": 8,
+          "max_ms": 2.885131000027741,
+          "p95_ms": 2.9
+        }
+      },
+      "version": "1.5.0",
+      "previous_version": "1.4.0",
+      "deployed_at": 1798600658.4007862,
+      "healthy": false,
+      "source": "service"
+    },
+    "errors": [
+      {
+        "ts": 1798600658.419704,
+        "type": "RuntimeError",
+        "message": "config error: PAYMENT_GATEWAY_URL is not set",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 67,
+            "func": "checkout",
+            "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
+          }
+        ]
+      },
+      {
+        "ts": 1798600658.4238276,
+        "type": "RuntimeError",
+        "message": "config error: PAYMENT_GATEWAY_URL is not set",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 67,
+            "func": "checkout",
+            "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
+          }
+        ]
+      },
+      {
+        "ts": 1798600658.427953,
+        "type": "RuntimeError",
+        "message": "config error: PAYMENT_GATEWAY_URL is not set",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 67,
+            "func": "checkout",
+            "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
+          }
+        ]
+      },
+      {
+        "ts": 1798600658.4356017,
+        "type": "RuntimeError",
+        "message": "config error: PAYMENT_GATEWAY_URL is not set",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 67,
+            "func": "checkout",
+            "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
+          }
+        ]
+      },
+      {
+        "ts": 1798600658.4398997,
+        "type": "RuntimeError",
+        "message": "config error: PAYMENT_GATEWAY_URL is not set",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 67,
+            "func": "checkout",
+            "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
+          }
+        ]
+      }
+    ],
+    "detection": {
+      "signal": "error_rate",
+      "value": 1.0,
+      "reasons": [
+        "ceiling",
+        "unhealthy"
+      ],
+      "ceiling": 0.05,
+      "baseline": null,
+      "routes": []
+    },
+    "spans": null
+  },
+  "timeline": [
+    {
+      "ts": 1798600658.525172,
+      "what": "opened",
+      "anomaly": "2b8f1983c1bd"
+    }
+  ],
+  "fix_attempts": 0
+}

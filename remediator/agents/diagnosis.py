@@ -1,8 +1,17 @@
 """Root-cause analysis: reasoner + source context -> Diagnosis."""
 from __future__ import annotations
 
+from typing import Any
+
 from ..events import Event, Topics
 from .base import Agent
+
+
+def incident_files(context: dict[str, Any]) -> list[str]:
+    """Files the incident points at (stack frames, N+1 call site), whose source the reasoner sees."""
+    files = {f["file"] for e in context.get("errors") or [] for f in e.get("frames", [])}
+    n1 = (context.get("spans") or {}).get("n_plus_one") or {}
+    return sorted(files | {f for f in (n1.get("file"), n1.get("client_file")) if f})
 
 
 class DiagnosisAgent(Agent):
@@ -11,10 +20,7 @@ class DiagnosisAgent(Agent):
 
     async def handle(self, event: Event) -> None:
         inc = self.ctx.incidents.transition(event.incident_id, "diagnosing")
-        files = {f["file"] for e in inc.context.get("errors", []) for f in e.get("frames", [])}
-        n1 = (inc.context.get("spans") or {}).get("n_plus_one") or {}
-        files |= {f for f in (n1.get("file"), n1.get("client_file")) if f}
-        sources = self.read_sources(sorted(files))
+        sources = self.read_sources(incident_files(inc.context))
         dx = await self.blocking(self.ctx.reasoner.diagnose, inc.model_dump(), sources)
         self.ctx.incidents.update_context(inc.id, diagnosis=dx.model_dump())
         self.ctx.incidents.note(inc.id, "diagnosed", reasoner=self.ctx.reasoner.name,

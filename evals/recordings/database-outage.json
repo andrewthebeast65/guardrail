@@ -1,0 +1,312 @@
+{
+  "id": "inc-3e40de2c",
+  "service": "checkout",
+  "kind": "error_spike",
+  "signature": "checkout:error_spike:ConnectionRefusedError@app/inventory_db.py:_round_trip",
+  "severity": "sev1",
+  "state": "open",
+  "opened_at": 1798600658.9734015,
+  "context": {
+    "metrics": {
+      "window_s": 30.0,
+      "requests": 12,
+      "errors": 6,
+      "error_rate": 0.5,
+      "p95_ms": 3.9,
+      "by_path": {
+        "/checkout": {
+          "requests": 12,
+          "errors": 6,
+          "max_ms": 3.9363230000049043,
+          "p95_ms": 3.9
+        }
+      },
+      "version": "1.4.0",
+      "previous_version": null,
+      "deployed_at": 1798600658.7789893,
+      "healthy": true,
+      "source": "service"
+    },
+    "errors": [
+      {
+        "ts": 1798600658.8645499,
+        "type": "ConnectionRefusedError",
+        "message": "connect to inventory-db:5432 refused",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 69,
+            "func": "checkout",
+            "code": "reserved = inventory.reserve(items)"
+          },
+          {
+            "file": "app/inventory.py",
+            "line": 7,
+            "func": "reserve",
+            "code": "sku = inventory_db.reserve(item.get(\"sku\", \"?\"))"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 21,
+            "func": "reserve",
+            "code": "_round_trip()"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 14,
+            "func": "_round_trip",
+            "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
+          }
+        ]
+      },
+      {
+        "ts": 1798600658.8686538,
+        "type": "ConnectionRefusedError",
+        "message": "connect to inventory-db:5432 refused",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 69,
+            "func": "checkout",
+            "code": "reserved = inventory.reserve(items)"
+          },
+          {
+            "file": "app/inventory.py",
+            "line": 7,
+            "func": "reserve",
+            "code": "sku = inventory_db.reserve(item.get(\"sku\", \"?\"))"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 21,
+            "func": "reserve",
+            "code": "_round_trip()"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 14,
+            "func": "_round_trip",
+            "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
+          }
+        ]
+      },
+      {
+        "ts": 1798600658.8725889,
+        "type": "ConnectionRefusedError",
+        "message": "connect to inventory-db:5432 refused",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 69,
+            "func": "checkout",
+            "code": "reserved = inventory.reserve(items)"
+          },
+          {
+            "file": "app/inventory.py",
+            "line": 7,
+            "func": "reserve",
+            "code": "sku = inventory_db.reserve(item.get(\"sku\", \"?\"))"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 21,
+            "func": "reserve",
+            "code": "_round_trip()"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 14,
+            "func": "_round_trip",
+            "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
+          }
+        ]
+      },
+      {
+        "ts": 1798600658.8776174,
+        "type": "ConnectionRefusedError",
+        "message": "connect to inventory-db:5432 refused",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 69,
+            "func": "checkout",
+            "code": "reserved = inventory.reserve(items)"
+          },
+          {
+            "file": "app/inventory.py",
+            "line": 7,
+            "func": "reserve",
+            "code": "sku = inventory_db.reserve(item.get(\"sku\", \"?\"))"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 21,
+            "func": "reserve",
+            "code": "_round_trip()"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 14,
+            "func": "_round_trip",
+            "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
+          }
+        ]
+      },
+      {
+        "ts": 1798600658.881818,
+        "type": "ConnectionRefusedError",
+        "message": "connect to inventory-db:5432 refused",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ]
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 69,
+            "func": "checkout",
+            "code": "reserved = inventory.reserve(items)"
+          },
+          {
+            "file": "app/inventory.py",
+            "line": 7,
+            "func": "reserve",
+            "code": "sku = inventory_db.reserve(item.get(\"sku\", \"?\"))"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 21,
+            "func": "reserve",
+            "code": "_round_trip()"
+          },
+          {
+            "file": "app/inventory_db.py",
+            "line": 14,
+            "func": "_round_trip",
+            "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
+          }
+        ]
+      }
+    ],
+    "detection": {
+      "signal": "error_rate",
+      "value": 0.5,
+      "reasons": [
+        "ceiling"
+      ],
+      "ceiling": 0.05,
+      "baseline": {
+        "signal": "error_rate",
+        "value": 0.5,
+        "ready": false,
+        "anomalous": false,
+        "baseline": null,
+        "spread": null,
+        "threshold": null,
+        "samples": 0,
+        "seasonal": false
+      },
+      "routes": []
+    },
+    "spans": null
+  },
+  "timeline": [
+    {
+      "ts": 1798600658.9734101,
+      "what": "opened",
+      "anomaly": "5cbdd4b9e93b"
+    }
+  ],
+  "fix_attempts": 0
+}

@@ -1,0 +1,11 @@
+description: >-
+  A release goes out without a config value and every request fails right after it.
+setup:
+  requests:
+    - {path: /internal/deploy, repeat: 1, body: {version: "1.5.0", bad: true}}
+    - {path: /checkout, repeat: 8, body: {items: [{sku: a, price_cents: 1000, qty: 1}]}}
+expect:
+  kind: deploy_regression
+  category: [bad_deploy]
+  action: [rollback]
+  cause: [["1.5.0"]]

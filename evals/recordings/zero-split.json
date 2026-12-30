@@ -1,0 +1,218 @@
+{
+  "id": "inc-a05171de",
+  "service": "checkout",
+  "kind": "error_spike",
+  "signature": "checkout:error_spike:ZeroDivisionError@app/pricing.py:split",
+  "severity": "sev2",
+  "state": "open",
+  "opened_at": 1798600669.306918,
+  "context": {
+    "metrics": {
+      "window_s": 30.0,
+      "requests": 10,
+      "errors": 4,
+      "error_rate": 0.4,
+      "p95_ms": 2.9,
+      "by_path": {
+        "/checkout": {
+          "requests": 10,
+          "errors": 4,
+          "max_ms": 2.9338169999846286,
+          "p95_ms": 2.9
+        }
+      },
+      "version": "1.4.0",
+      "previous_version": null,
+      "deployed_at": 1798600669.1454322,
+      "healthy": true,
+      "source": "service"
+    },
+    "errors": [
+      {
+        "ts": 1798600669.2172067,
+        "type": "ZeroDivisionError",
+        "message": "integer division or modulo by zero",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "split_ways": 0
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"each_cents\": pricing.split(req, items),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 29,
+            "func": "split",
+            "code": "return amount // req.split_ways"
+          }
+        ]
+      },
+      {
+        "ts": 1798600669.2209208,
+        "type": "ZeroDivisionError",
+        "message": "integer division or modulo by zero",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "split_ways": 0
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"each_cents\": pricing.split(req, items),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 29,
+            "func": "split",
+            "code": "return amount // req.split_ways"
+          }
+        ]
+      },
+      {
+        "ts": 1798600669.2247496,
+        "type": "ZeroDivisionError",
+        "message": "integer division or modulo by zero",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "split_ways": 0
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"each_cents\": pricing.split(req, items),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 29,
+            "func": "split",
+            "code": "return amount // req.split_ways"
+          }
+        ]
+      },
+      {
+        "ts": 1798600669.2283285,
+        "type": "ZeroDivisionError",
+        "message": "integer division or modulo by zero",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "split_ways": 0
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"each_cents\": pricing.split(req, items),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 29,
+            "func": "split",
+            "code": "return amount // req.split_ways"
+          }
+        ]
+      }
+    ],
+    "detection": {
+      "signal": "error_rate",
+      "value": 0.4,
+      "reasons": [
+        "ceiling"
+      ],
+      "ceiling": 0.05,
+      "baseline": {
+        "signal": "error_rate",
+        "value": 0.4,
+        "ready": false,
+        "anomalous": false,
+        "baseline": null,
+        "spread": null,
+        "threshold": null,
+        "samples": 0,
+        "seasonal": false
+      },
+      "routes": []
+    },
+    "spans": null
+  },
+  "timeline": [
+    {
+      "ts": 1798600669.306925,
+      "what": "opened",
+      "anomaly": "988574e93fcf"
+    }
+  ],
+  "fix_attempts": 0
+}

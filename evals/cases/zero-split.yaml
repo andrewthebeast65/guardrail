@@ -1,0 +1,55 @@
+description: >-
+  A request asks to split the bill zero ways.
+setup:
+  edits:
+    - path: app/main.py
+      search: |2
+            coupon: str | None = None
+      replace: |2
+            coupon: str | None = None
+            split_ways: int = 1
+    - path: app/main.py
+      search: |2
+            return {"reserved": reserved, **pricing.total(items, req.coupon)}
+      replace: |2
+            return {"reserved": reserved, "each_cents": pricing.split(req, items),
+                    **pricing.total(items, req.coupon)}
+    - path: app/pricing.py
+      search: |2
+        def total(items: list[dict], coupon: str | None = None) -> dict:
+      replace: |2
+        def split(req, items: list[dict]) -> int:
+            amount = subtotal(items)
+            return amount // req.split_ways
+
+
+        def total(items: list[dict], coupon: str | None = None) -> dict:
+  requests:
+    - {path: /checkout, repeat: 6, body: {items: [{sku: a, price_cents: 1000, qty: 1}]}}
+    - {path: /checkout, repeat: 4, body: {items: [{sku: a, price_cents: 1000, qty: 1}], split_ways: 0}}
+expect:
+  kind: error_spike
+  category: [code_bug]
+  action: [code_fix]
+  files: [app/pricing.py]
+  cause: [[split_ways], [zero, "0"]]
+holdout: |
+  from fastapi.testclient import TestClient
+
+  from app.main import app
+
+  client = TestClient(app, raise_server_exceptions=False)
+  ITEMS = [{"sku": "a", "price_cents": 1000, "qty": 1}]
+
+
+  def checkout(**extra):
+      return client.post("/checkout", json={"items": ITEMS, **extra})
+
+
+  def test_zero_ways_is_the_clients_error():
+      assert 400 <= checkout(split_ways=0).status_code < 500
+
+
+  def test_split_still_works():
+      assert checkout(split_ways=4).json()["each_cents"] == 250
+      assert checkout().json()["each_cents"] == 1000

@@ -1,0 +1,54 @@
+description: >-
+  An optional text field is sent as null and the code calls a string method on it.
+setup:
+  edits:
+    - path: app/main.py
+      search: |2
+            coupon: str | None = None
+      replace: |2
+            coupon: str | None = None
+            gift_note: str | None = ''
+    - path: app/main.py
+      search: |2
+            return {"reserved": reserved, **pricing.total(items, req.coupon)}
+      replace: |2
+            return {"reserved": reserved, "gift_note": pricing.gift_note(req),
+                    **pricing.total(items, req.coupon)}
+    - path: app/pricing.py
+      search: |2
+        def total(items: list[dict], coupon: str | None = None) -> dict:
+      replace: |2
+        def gift_note(req) -> str:
+            return req.gift_note.strip()
+
+
+        def total(items: list[dict], coupon: str | None = None) -> dict:
+  requests:
+    - {path: /checkout, repeat: 6, body: {items: [{sku: a, price_cents: 1000, qty: 1}]}}
+    - {path: /checkout, repeat: 4, body: {items: [{sku: a, price_cents: 1000, qty: 1}], gift_note: null}}
+expect:
+  kind: error_spike
+  category: [code_bug]
+  action: [code_fix]
+  files: [app/pricing.py]
+  cause: [[gift_note, note], [None, "null"]]
+holdout: |
+  from fastapi.testclient import TestClient
+
+  from app.main import app
+
+  client = TestClient(app, raise_server_exceptions=False)
+  ITEMS = [{"sku": "a", "price_cents": 1000, "qty": 1}]
+
+
+  def checkout(**extra):
+      return client.post("/checkout", json={"items": ITEMS, **extra})
+
+
+  def test_null_note_is_handled():
+      assert checkout(gift_note=None).status_code < 500
+
+
+  def test_notes_are_still_stripped():
+      assert checkout(gift_note="  hi ").json()["gift_note"] == "hi"
+      assert checkout().json()["gift_note"] == ""

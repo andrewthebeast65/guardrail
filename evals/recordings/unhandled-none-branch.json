@@ -1,0 +1,218 @@
+{
+  "id": "inc-41ccdc92",
+  "service": "checkout",
+  "kind": "error_spike",
+  "signature": "checkout:error_spike:KeyError@app/pricing.py:shipping",
+  "severity": "sev2",
+  "state": "open",
+  "opened_at": 1798600668.4767418,
+  "context": {
+    "metrics": {
+      "window_s": 30.0,
+      "requests": 10,
+      "errors": 4,
+      "error_rate": 0.4,
+      "p95_ms": 2.8,
+      "by_path": {
+        "/checkout": {
+          "requests": 10,
+          "errors": 4,
+          "max_ms": 2.8024490000007063,
+          "p95_ms": 2.8
+        }
+      },
+      "version": "1.4.0",
+      "previous_version": null,
+      "deployed_at": 1798600668.3127708,
+      "healthy": true,
+      "source": "service"
+    },
+    "errors": [
+      {
+        "ts": 1798600668.3881805,
+        "type": "KeyError",
+        "message": "'drone'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "shipping": "drone"
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"shipping_cents\": pricing.shipping(req.shipping),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 31,
+            "func": "shipping",
+            "code": "cents = SHIPPING[method]"
+          }
+        ]
+      },
+      {
+        "ts": 1798600668.3917665,
+        "type": "KeyError",
+        "message": "'drone'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "shipping": "drone"
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"shipping_cents\": pricing.shipping(req.shipping),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 31,
+            "func": "shipping",
+            "code": "cents = SHIPPING[method]"
+          }
+        ]
+      },
+      {
+        "ts": 1798600668.3952754,
+        "type": "KeyError",
+        "message": "'drone'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "shipping": "drone"
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"shipping_cents\": pricing.shipping(req.shipping),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 31,
+            "func": "shipping",
+            "code": "cents = SHIPPING[method]"
+          }
+        ]
+      },
+      {
+        "ts": 1798600668.3985379,
+        "type": "KeyError",
+        "message": "'drone'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "shipping": "drone"
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"shipping_cents\": pricing.shipping(req.shipping),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 31,
+            "func": "shipping",
+            "code": "cents = SHIPPING[method]"
+          }
+        ]
+      }
+    ],
+    "detection": {
+      "signal": "error_rate",
+      "value": 0.4,
+      "reasons": [
+        "ceiling"
+      ],
+      "ceiling": 0.05,
+      "baseline": {
+        "signal": "error_rate",
+        "value": 0.4,
+        "ready": false,
+        "anomalous": false,
+        "baseline": null,
+        "spread": null,
+        "threshold": null,
+        "samples": 0,
+        "seasonal": false
+      },
+      "routes": []
+    },
+    "spans": null
+  },
+  "timeline": [
+    {
+      "ts": 1798600668.4767482,
+      "what": "opened",
+      "anomaly": "4a331c59aebd"
+    }
+  ],
+  "fix_attempts": 0
+}

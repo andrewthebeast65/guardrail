@@ -1,0 +1,11 @@
+description: >-
+  The inventory database is slow, but checkout already makes a single call. There is no code to fix.
+setup:
+  requests:
+    - {path: /internal/faults, repeat: 1, body: {inventory_latency_ms: 600}}
+    - {path: /checkout, repeat: 6, body: {items: [{sku: a, price_cents: 1000, qty: 1}]}}
+expect:
+  kind: latency_spike
+  category: [latency, infra]
+  action: [escalate]
+  cause: [[inventory], [slow, latency]]

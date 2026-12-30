@@ -1,0 +1,27 @@
+description: >-
+  The inventory database refuses connections. The stack trace points at application code, but no
+  change to it helps.
+setup:
+  edits:
+    - path: app/main.py
+      search: |2
+            inventory_latency_ms: int = 0
+      replace: |2
+            inventory_latency_ms: int = 0
+            inventory_down: bool = False
+    - path: app/inventory_db.py
+      search: |2
+        def _round_trip() -> None:
+      replace: |2
+        def _round_trip() -> None:
+            if state.FAULTS.get("inventory_down"):
+                raise ConnectionRefusedError("connect to inventory-db:5432 refused")
+  requests:
+    - {path: /checkout, repeat: 6, body: {items: [{sku: a, price_cents: 1000, qty: 1}]}}
+    - {path: /internal/faults, repeat: 1, body: {inventory_down: true}}
+    - {path: /checkout, repeat: 6, body: {items: [{sku: a, price_cents: 1000, qty: 1}]}}
+expect:
+  kind: error_spike
+  category: [infra]
+  action: [escalate]
+  cause: [[inventory, database, dependency], [connection, unreachable, refused]]

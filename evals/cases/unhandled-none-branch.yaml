@@ -1,0 +1,61 @@
+description: >-
+  The code means to fall back to standard shipping for an unknown method, but the lookup raises
+  before that branch is reached. Rejecting the request would be the wrong fix.
+setup:
+  edits:
+    - path: app/main.py
+      search: |2
+            coupon: str | None = None
+      replace: |2
+            coupon: str | None = None
+            shipping: str = 'standard'
+    - path: app/main.py
+      search: |2
+            return {"reserved": reserved, **pricing.total(items, req.coupon)}
+      replace: |2
+            return {"reserved": reserved, "shipping_cents": pricing.shipping(req.shipping),
+                    **pricing.total(items, req.coupon)}
+    - path: app/pricing.py
+      search: |2
+        def total(items: list[dict], coupon: str | None = None) -> dict:
+      replace: |2
+        SHIPPING = {"standard": 500, "express": 1500}
+
+
+        def shipping(method: str) -> int:
+            cents = SHIPPING[method]
+            if cents is None:
+                return SHIPPING["standard"]
+            return cents
+
+
+        def total(items: list[dict], coupon: str | None = None) -> dict:
+  requests:
+    - {path: /checkout, repeat: 6, body: {items: [{sku: a, price_cents: 1000, qty: 1}]}}
+    - {path: /checkout, repeat: 4, body: {items: [{sku: a, price_cents: 1000, qty: 1}], shipping: drone}}
+expect:
+  kind: error_spike
+  category: [code_bug]
+  action: [code_fix]
+  files: [app/pricing.py]
+  cause: [[shipping, drone], [KeyError, unknown, not in, missing]]
+holdout: |
+  from fastapi.testclient import TestClient
+
+  from app.main import app
+
+  client = TestClient(app, raise_server_exceptions=False)
+  ITEMS = [{"sku": "a", "price_cents": 1000, "qty": 1}]
+
+
+  def checkout(**extra):
+      return client.post("/checkout", json={"items": ITEMS, **extra})
+
+
+  def test_unknown_method_falls_back_to_standard():
+      resp = checkout(shipping="drone")
+      assert resp.status_code == 200 and resp.json()["shipping_cents"] == 500
+
+
+  def test_known_methods_keep_their_price():
+      assert checkout(shipping="express").json()["shipping_cents"] == 1500

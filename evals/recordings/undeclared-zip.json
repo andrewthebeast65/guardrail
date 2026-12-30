@@ -1,0 +1,226 @@
+{
+  "id": "inc-43c5e084",
+  "service": "checkout",
+  "kind": "error_spike",
+  "signature": "checkout:error_spike:KeyError@app/pricing.py:zone",
+  "severity": "sev2",
+  "state": "open",
+  "opened_at": 1798600668.062277,
+  "context": {
+    "metrics": {
+      "window_s": 30.0,
+      "requests": 10,
+      "errors": 4,
+      "error_rate": 0.4,
+      "p95_ms": 3.0,
+      "by_path": {
+        "/checkout": {
+          "requests": 10,
+          "errors": 4,
+          "max_ms": 2.9553949999581164,
+          "p95_ms": 3.0
+        }
+      },
+      "version": "1.4.0",
+      "previous_version": null,
+      "deployed_at": 1798600667.8839474,
+      "healthy": true,
+      "source": "service"
+    },
+    "errors": [
+      {
+        "ts": 1798600667.9610326,
+        "type": "KeyError",
+        "message": "'zip'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "ship_to": {
+              "city": "Oslo"
+            }
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"zone\": pricing.zone(req),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 28,
+            "func": "zone",
+            "code": "return req.ship_to[\"zip\"][:2]"
+          }
+        ]
+      },
+      {
+        "ts": 1798600667.9651752,
+        "type": "KeyError",
+        "message": "'zip'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "ship_to": {
+              "city": "Oslo"
+            }
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"zone\": pricing.zone(req),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 28,
+            "func": "zone",
+            "code": "return req.ship_to[\"zip\"][:2]"
+          }
+        ]
+      },
+      {
+        "ts": 1798600667.9688487,
+        "type": "KeyError",
+        "message": "'zip'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "ship_to": {
+              "city": "Oslo"
+            }
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"zone\": pricing.zone(req),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 28,
+            "func": "zone",
+            "code": "return req.ship_to[\"zip\"][:2]"
+          }
+        ]
+      },
+      {
+        "ts": 1798600667.9724908,
+        "type": "KeyError",
+        "message": "'zip'",
+        "request": {
+          "method": "POST",
+          "path": "/checkout",
+          "json": {
+            "items": [
+              {
+                "sku": "a",
+                "price_cents": 1000,
+                "qty": 1
+              }
+            ],
+            "ship_to": {
+              "city": "Oslo"
+            }
+          }
+        },
+        "frames": [
+          {
+            "file": "app/main.py",
+            "line": 35,
+            "func": "telemetry_middleware",
+            "code": "response = await call_next(request)"
+          },
+          {
+            "file": "app/main.py",
+            "line": 71,
+            "func": "checkout",
+            "code": "return {\"reserved\": reserved, \"zone\": pricing.zone(req),"
+          },
+          {
+            "file": "app/pricing.py",
+            "line": 28,
+            "func": "zone",
+            "code": "return req.ship_to[\"zip\"][:2]"
+          }
+        ]
+      }
+    ],
+    "detection": {
+      "signal": "error_rate",
+      "value": 0.4,
+      "reasons": [
+        "ceiling"
+      ],
+      "ceiling": 0.05,
+      "baseline": {
+        "signal": "error_rate",
+        "value": 0.4,
+        "ready": false,
+        "anomalous": false,
+        "baseline": null,
+        "spread": null,
+        "threshold": null,
+        "samples": 0,
+        "seasonal": false
+      },
+      "routes": []
+    },
+    "spans": null
+  },
+  "timeline": [
+    {
+      "ts": 1798600668.0622838,
+      "what": "opened",
+      "anomaly": "3aeadf264d63"
+    }
+  ],
+  "fix_attempts": 0
+}
