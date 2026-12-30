@@ -6,7 +6,7 @@ import pytest
 
 from remediator import evals
 from remediator.agents.base import read_sources
-from remediator.events import Diagnosis, FileEdit, Patch
+from remediator.events import FileEdit, Patch
 from remediator.policy import Policy, PolicyEngine
 from remediator.reasoner import RuleReasoner
 from remediator.sandbox import Sandbox

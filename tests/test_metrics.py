@@ -19,6 +19,7 @@ import urllib.parse
 
 import pytest
 
+from app.telemetry import BUCKETS_S
 from remediator.agents.monitor import Thresholds
 from remediator.metrics import MetricsUnavailable, PrometheusMetricsSource, ServiceMetricsSource
 from remediator.orchestrator import build
@@ -173,7 +174,11 @@ def test_snapshot_matches_service_window(service, prom):
     assert (snap["requests"], snap["errors"]) == (own["requests"], own["errors"]) == (10, 2)
     assert snap["error_rate"] == pytest.approx(0.2)
     assert snap["healthy"] is True and snap["version"] == "1.4.0" and snap["previous_version"] is None
-    assert 0 < snap["p95_ms"] <= 5.0  # fast requests land in the first bucket (<= 5 ms)
+    # Both p95s fall on the slowest of the 10 requests, so Prometheus' estimate must lie in the
+    # histogram bucket that holds the service's exact value, however slow this machine is.
+    bounds = [0.0, *(b * 1000 for b in BUCKETS_S)]
+    lo, hi = next((lo, hi) for lo, hi in zip(bounds, bounds[1:]) if own["p95_ms"] <= hi)
+    assert lo < snap["p95_ms"] <= hi
 
 
 def test_queries_are_scoped_and_url_encoded(service, prom):
