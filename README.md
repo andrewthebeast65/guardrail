@@ -1,7 +1,7 @@
 # guardrail
 
 Guardrail is an autonomous DevOps and incident remediation platform. A set of agents on an event bus
-watch a microservice, diagnose production anomalies (500s, latency spikes, failed
+watch microservices, diagnose production anomalies (500s, latency spikes, failed
 deploys), reproduce bugs in a sandbox, and submit verified pull requests, all behind
 policy guardrails and human approval gates.
 
@@ -18,7 +18,8 @@ pytest -q                                            # unit + end-to-end tests
 python -m remediator.demo --auto-approve --reasoner rules
 ```
 
-The demo starts the checkout service and the platform, then breaks the service three ways:
+The demo starts two services, a storefront and the checkout service it calls, and the platform. Then it
+breaks checkout three ways:
 
 1. **Latent bug.** An unknown coupon makes `/checkout` return 500. The platform reproduces it with a
    generated regression test, patches `app/pricing.py` to return 422 instead, verifies the full suite,
@@ -26,7 +27,9 @@ The demo starts the checkout service and the platform, then breaks the service t
 2. **Bad deploy.** Release 1.5.0 fails health checks. The platform proposes a rollback to 1.4.0,
    executes it after approval, and then watches 1.4.0 under live traffic. Only a clean window makes the
    incident mitigated; a restored release that misbehaves, or gets too little traffic to tell, is
-   escalated (`canary` in `policy.yaml`; the demo uses a shorter window).
+   escalated (`canary` in `policy.yaml`; the demo uses a shorter window). Every storefront order fails
+   too. The platform links that incident to checkout's instead of treating it as a second problem, and
+   closes it once the storefront's own traffic is clean.
 3. **Latency.** The inventory database slows down, and `/checkout` calls it once per item. The platform
    finds the N+1 in the request traces, reproduces it by counting calls, and proposes a patch to
    `app/inventory.py` that makes one batched call. Slowness with no such pattern in the code is
@@ -42,6 +45,23 @@ latency, optionally per hour of day), for the service and for each busy route, a
 well above it, even under the static thresholds. Those thresholds stay as hard ceilings, so a cold
 start or a service that was broken from the start is still caught. With `--redis`, baselines survive
 a restart. See `remediator/baseline.py`.
+
+### Several services
+
+Pass further services to `build()`, and say which ones each of them calls:
+
+```python
+build(checkout, "path/to/checkout",
+      peers=[Service(storefront, "path/to/storefront", depends_on=["checkout"])])
+```
+
+Each has its own baselines, source repository and sandbox; they share one policy and its rate limits. When
+a service fails, its incident is linked to a dependency's only if the captured errors or traces blame that
+dependency and it has a current incident that explains the failure. Two services failing at the same time
+is not enough. Without such an incident, the caller is diagnosed on its own after a short wait
+(`correlation` in `policy.yaml`).
+
+### Deciding by hand
 
 Run without `--auto-approve` to decide by hand. Open <http://localhost:8100> for the web UI: the
 incidents, each one's diagnosis, timeline and proposed diff, and Approve and Deny buttons. The same
@@ -59,7 +79,7 @@ curl -X POST localhost:8100/approvals/<id>/decision \
 |---|---|
 | `--reasoner claude` | Use Claude (`claude-opus-5-5`) for diagnosis and fixes. Needs `ant auth login` or `ANTHROPIC_API_KEY`. `auto` picks Claude when credentials are present. |
 | `--redis redis://localhost:6379/0` | Use the Redis Streams bus and keep incidents, approvals and learned baselines in Redis, so they survive a platform restart (`docker compose up redis`). On restart, unacked events are re-delivered and incidents left mid-pipeline are resumed. |
-| `--prometheus http://localhost:9090` | Read service health from Prometheus with PromQL instead of the service's own `/internal/metrics`. `docker compose up prometheus` scrapes the demo service's `/metrics` every 2 s (`deploy/prometheus.yml`). `--prometheus-job` sets the scrape job name (default `checkout`). Queries are scoped to the running release, so a rolled-back release's errors do not count against its replacement. The demo waits for Prometheus' first scrape of the fresh service, and of each new release, before it sends traffic. CI runs this mode against a real `prom/prometheus` container. |
+| `--prometheus http://localhost:9090` | Read service health from Prometheus with PromQL instead of the services' own `/internal/metrics`. `docker compose up prometheus` scrapes the demo services' `/metrics` every 2 s (`deploy/prometheus.yml`). `--prometheus-job` sets checkout's scrape job name (default `checkout`). Queries are scoped to the running release, so a rolled-back release's errors do not count against its replacement. The demo waits for Prometheus' first scrape of the fresh service, and of each new release, before it sends traffic. CI runs this mode against a real `prom/prometheus` container. |
 | `--sandbox docker` | Run tests in a locked-down container: no network, read-only root, no capabilities, your uid, CPU/memory/pid limits. Build the image first with `docker compose build sandbox-image`; the platform refuses to start without it. CI runs the isolation tests and the full demo in this mode. |
 | `--control-url https://guardrail.example` | Address of the control plane as approvers reach it, used in notifications. Requests for any host other than this one and localhost are refused. Default `http://localhost:<control-port>`. |
 
@@ -114,11 +134,12 @@ websites cannot use an approver's browser to decide or to read incidents (see th
 ```
 remediator/          platform: bus, policy, approvals, sandbox, reasoner, agents/, notifications, control-plane API and web UI (ui/)
 demo_service/        the monitored checkout service and its own test suite
+storefront_service/  a second monitored service, which calls checkout (telemetry.py and tracing.py are symlinks to checkout's)
 policy.yaml          guardrails
 evals/               recorded incidents with expected diagnoses, for scoring a reasoner
 deploy/              Prometheus scrape config for docker compose
 docs/                architecture and roadmap
-tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, canary analysis, reasoner evals, control plane, and end-to-end pipeline tests
+tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, canary analysis, cross-service correlation, reasoner evals, control plane, and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

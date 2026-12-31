@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 class Topics:
     ANOMALY = "anomaly.detected"
     INCIDENT_OPENED = "incident.opened"
+    CORRELATED = "incident.correlated"
     DIAGNOSIS = "diagnosis.completed"
     REPRO = "repro.completed"
     FIX_PROPOSED = "fix.proposed"

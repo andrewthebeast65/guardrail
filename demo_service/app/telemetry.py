@@ -95,12 +95,15 @@ class Telemetry:
             if fn.startswith(SERVICE_ROOT + os.sep):
                 frames.append({"file": os.path.relpath(fn, SERVICE_ROOT), "line": fr.lineno,
                                "func": fr.name, "code": fr.line})
+        record = {
+            "ts": time.time(), "type": type(exc).__name__, "message": str(exc),
+            "request": {"method": method, "path": path, "json": body},
+            "frames": frames,
+        }
+        if dependency := getattr(exc, "dependency", None):  # another service failed, not this one
+            record["dependency"] = dependency
         with self._lock:
-            self._errors.append({
-                "ts": time.time(), "type": type(exc).__name__, "message": str(exc),
-                "request": {"method": method, "path": path, "json": body},
-                "frames": frames,
-            })
+            self._errors.append(record)
 
     def snapshot(self) -> dict:
         now = time.time()

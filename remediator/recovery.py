@@ -15,6 +15,8 @@ Re-driving is deliberately conservative:
   already have partly happened.
 - A rollback that finished and was under canary observation is observed again from the start;
   that only reads metrics.
+- An incident held for correlation is left to the correlation agent's timer, and one of a service that
+  is no longer monitored is escalated.
 - Each incident can be resumed at most `recovery.max_resumes` times, so a stage that crashes the
   process cannot restart-loop forever; past that it is escalated.
 """
@@ -90,6 +92,13 @@ async def resume_incidents(ctx: Context, in_flight: set[str] | None = None) -> l
             continue
         if inc.id in in_flight:
             out.append(Resume(inc.id, inc.state, "wait", "bus is re-delivering its events"))
+            continue
+        if not ctx.monitors(inc.service):
+            out.append(await _escalate(ctx, inc, f"service {inc.service!r} is no longer monitored"))
+            continue
+        if inc.state == "correlating":
+            # The correlation agent works from the stored deadline, also one that has passed meanwhile.
+            out.append(Resume(inc.id, inc.state, "wait", "correlation is decided by its timer"))
             continue
         if inc.state == "canary":
             # The rollback is done and only being observed; the canary agent starts that over itself.

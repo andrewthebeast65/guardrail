@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..approvals import ApprovalService
@@ -19,6 +19,19 @@ log = logging.getLogger(__name__)
 
 
 @dataclass
+class Target:
+    """One monitored service, and where its code is fixed."""
+    service: ServiceClient
+    repo_root: str
+    sandbox: Sandbox
+    github_repo: str | None = None  # "owner/name"; None means dry-run PRs
+
+
+class UnknownService(LookupError):
+    """An incident names a service that this platform does not monitor."""
+
+
+@dataclass
 class Context:
     bus: EventBus
     policy: PolicyEngine
@@ -28,7 +41,26 @@ class Context:
     sandbox: Sandbox
     service: ServiceClient
     repo_root: str
-    github_repo: str | None = None  # "owner/name"; None means dry-run PRs
+    github_repo: str | None = None
+    # `service` to `github_repo` above are the primary service. The other monitored ones, by name:
+    peers: dict[str, Target] = field(default_factory=dict)
+    dependencies: dict[str, frozenset[str]] = field(default_factory=dict)  # service -> services it calls
+
+    def target(self, service: str) -> Target:
+        """The service to act on. Raises rather than fall back to the primary one: an incident must
+        never roll back or patch a service other than its own."""
+        if service == self.service.name:
+            return Target(self.service, self.repo_root, self.sandbox, self.github_repo)
+        try:
+            return self.peers[service]
+        except KeyError:
+            raise UnknownService(f"service {service!r} is not monitored by this platform") from None
+
+    def targets(self) -> list[Target]:
+        return [self.target(self.service.name), *self.peers.values()]
+
+    def monitors(self, service: str) -> bool:
+        return service == self.service.name or service in self.peers
 
 
 def read_sources(repo_root: str, paths: list[str]) -> dict[str, str]:
@@ -68,9 +100,6 @@ class Agent:
     async def escalate(self, incident_id: str, reason: str, cause: Event | None = None, **extra) -> None:
         self.ctx.incidents.transition(incident_id, "escalated", reason=reason)
         await self.emit(Topics.ESCALATED, incident_id, {"reason": reason, **extra}, cause)
-
-    def read_sources(self, paths: list[str]) -> dict[str, str]:
-        return read_sources(self.ctx.repo_root, paths)
 
     @staticmethod
     async def blocking(fn, *args, **kwargs):

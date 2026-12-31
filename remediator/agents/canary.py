@@ -31,7 +31,7 @@ from ..events import Topics
 from ..incidents import Incident
 from ..metrics import MetricsUnavailable
 from .base import PollingAgent
-from .monitor import MonitorAgent
+from .monitor import MonitorAgent, describe
 
 log = logging.getLogger(__name__)
 
@@ -46,15 +46,15 @@ def new_canary(from_version: str | None, to_version: str, now: float) -> dict:
 class CanaryAgent(PollingAgent):
     name = "canary"
 
-    def __init__(self, ctx, monitor: MonitorAgent, clock=time.time):
+    def __init__(self, ctx, monitors: dict[str, MonitorAgent], clock=time.time):
         super().__init__(ctx, ctx.policy.policy.canary.interval_s)
-        self.monitor = monitor
+        self.monitors = monitors  # by service name
         self.clock = clock
         self._watching: set[str] = set()
 
     async def check_once(self) -> None:
         for inc in self.ctx.incidents.all():
-            if inc.state == "canary":
+            if inc.state == "canary" and inc.service in self.monitors:
                 await self._check(inc)
 
     async def _check(self, inc: Incident) -> None:
@@ -67,7 +67,7 @@ class CanaryAgent(PollingAgent):
                 c = new_canary(c["from_version"], c["to_version"], self.clock())
                 self.ctx.incidents.note(inc.id, "canary restarted after a platform restart")
 
-        verdict, reason, m = await self._observe(c)
+        verdict, reason, m = await self._observe(self.monitors[inc.service], c)
         now = self.clock()
         c["checks"] += 1
         c["last"] = {"verdict": verdict, "reason": reason,
@@ -95,11 +95,11 @@ class CanaryAgent(PollingAgent):
                                       f"last check: {reason or verdict}")
         self.ctx.incidents.update_context(inc.id, canary=c)
 
-    async def _observe(self, c: dict) -> tuple[str, str, dict]:
+    async def _observe(self, monitor: MonitorAgent, c: dict) -> tuple[str, str, dict]:
         """(verdict, reason, snapshot) for the release under observation, right now."""
         want, seen = c["to_version"], c["seen_at"] is not None
         try:
-            m = await self.blocking(self.monitor.metrics.snapshot)
+            m = await self.blocking(monitor.metrics.snapshot)
         except MetricsUnavailable as exc:
             return ("no_data" if seen else "waiting"), f"metrics unavailable: {exc}", {}
         except Exception as exc:  # the service itself serves these metrics, and did not answer
@@ -110,22 +110,13 @@ class CanaryAgent(PollingAgent):
                 return "waiting", f"metrics still show version {version}, not {want}", m
             if version is not None:
                 return "replaced", f"release changed to {version} while {want} was under observation", m
-        found, _ = self.monitor.judge(m)
+        found, _ = monitor.judge(m)
         if found:
-            return "failed", "; ".join(self._describe(d, m) for d in found.values()), m
+            return "failed", "; ".join(describe(d, m) for d in found.values()), m
         need = self.ctx.policy.policy.canary.min_requests
         if m["requests"] < need:
             return "no_data", f"only {m['requests']} requests in the window, need {need}", m
         return "clean", "", m
-
-    @staticmethod
-    def _describe(d: dict, m: dict) -> str:
-        if d["reasons"] == ["unhealthy"]:
-            return "service reports unhealthy"
-        value = f"{d['value']:.1%}" if d["signal"] == "error_rate" else f"{d['value']:.0f} ms"
-        routes = ", ".join(r["path"] for r in d["routes"])
-        return (f"{d['signal'].removesuffix('_ms').replace('_', ' ')} {value} over {m['requests']} requests "
-                f"({', '.join(r.replace('_', ' ') for r in d['reasons'])}{': ' + routes if routes else ''})")
 
     async def _finish(self, inc: Incident, c: dict, status: str, reason: str) -> None:
         c.update(status=status, reason=reason, finished_at=self.clock())

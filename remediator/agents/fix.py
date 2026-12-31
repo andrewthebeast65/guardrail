@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ..events import Diagnosis, Event, Topics
-from .base import Agent
+from .base import Agent, read_sources
 
 
 class FixAgent(Agent):
@@ -21,12 +21,13 @@ class FixAgent(Agent):
         dx = Diagnosis.model_validate(inc.context["diagnosis"])
         feedback = event.payload.get("output") if event.topic == Topics.FIX_REJECTED else None
         repro_out = event.payload.get("output", "") if event.topic == Topics.REPRO else ""
-        sources = self.read_sources(dx.suspected_files)
+        repo_root = self.ctx.target(inc.service).repo_root
+        sources = read_sources(repo_root, dx.suspected_files)
         patch = await self.blocking(self.ctx.reasoner.propose_fix, inc.model_dump(), dx, sources,
                                     repro_out, feedback)
         if patch is None:
             return await self.escalate(inc.id, f"{self.ctx.reasoner.name} reasoner produced no fix", event)
-        decision = self.ctx.policy.check_patch(self.ctx.repo_root, patch)
+        decision = self.ctx.policy.check_patch(repo_root, patch)
         if not decision.allowed:
             await self.emit(Topics.POLICY_VIOLATION, inc.id,
                             {"stage": "fix", "reasons": decision.reasons, "patch": patch.model_dump()}, event)

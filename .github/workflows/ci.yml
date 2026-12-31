@@ -15,6 +15,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
       - run: cd demo_service && pytest -q
+      - run: cd storefront_service && pytest -q
       - run: python -m remediator.evals --reasoner rules
       - run: python -m remediator.demo --auto-approve --reasoner rules --workdir /tmp/demo
 

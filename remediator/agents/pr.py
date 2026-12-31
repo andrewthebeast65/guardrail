@@ -58,7 +58,8 @@ class PRAgent(Agent):
         await self.emit(Topics.PR_OPENED, inc.id, result, event)
 
     def _open_pr(self, inc, req) -> dict:
-        repo = self.ctx.repo_root
+        target = self.ctx.target(inc.service)
+        repo = target.repo_root
         branch = f"remediation/{inc.id}"
         base = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
         test_path = inc.context["repro_test_path"]
@@ -79,10 +80,10 @@ class PRAgent(Agent):
             _git(repo, "checkout", "-q", base)
         out = {"branch": branch, "base": base, "commit": sha, "title": title, "approved_by": req["decided_by"]}
         token = os.environ.get("GITHUB_TOKEN")
-        if self.ctx.github_repo and token:
+        if target.github_repo and token:
             _git(repo, "push", "-q", "origin", branch)
             data = json.dumps({"title": title, "head": branch, "base": base, "body": body, "draft": True}).encode()
-            r = urllib.request.Request(f"https://api.github.com/repos/{self.ctx.github_repo}/pulls", data=data,
+            r = urllib.request.Request(f"https://api.github.com/repos/{target.github_repo}/pulls", data=data,
                                        method="POST", headers={"Authorization": f"Bearer {token}",
                                                                "Accept": "application/vnd.github+json"})
             with urllib.request.urlopen(r, timeout=30) as resp:

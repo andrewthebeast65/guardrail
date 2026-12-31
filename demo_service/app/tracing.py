@@ -89,7 +89,7 @@ TRACES = TraceStore()
 # Its own provider rather than the global one, so importing the app never reconfigures the process.
 PROVIDER = TracerProvider(sampler=ALWAYS_ON)
 PROVIDER.add_span_processor(SimpleSpanProcessor(TRACES))
-_tracer = PROVIDER.get_tracer("checkout-service")
+_tracer = PROVIDER.get_tracer(__name__)
 
 
 @contextlib.contextmanager

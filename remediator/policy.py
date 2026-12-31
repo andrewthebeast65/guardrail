@@ -59,6 +59,13 @@ class CanaryPolicy(BaseModel):
         return self
 
 
+class CorrelationPolicy(BaseModel):
+    """When an incident counts as another service's failure passed on; see agents/correlation.py."""
+    hold_s: float = Field(default=15, ge=0)       # wait this long for the dependency's own incident
+    active_s: float = Field(default=300, gt=0)    # older than this, an incident explains nothing new
+    recovery_s: float = Field(default=90, gt=0)   # after the cause is fixed, the caller must be clean by then
+
+
 class Policy(BaseModel):
     autonomy: Literal["observe", "propose", "act_with_approval"] = "act_with_approval"
     allowed_actions: list[str] = ["open_pr", "rollback"]
@@ -72,6 +79,7 @@ class Policy(BaseModel):
     verification: VerificationPolicy = Field(default_factory=VerificationPolicy)
     rate_limits: RateLimits = Field(default_factory=RateLimits)
     canary: CanaryPolicy = Field(default_factory=CanaryPolicy)
+    correlation: CorrelationPolicy = Field(default_factory=CorrelationPolicy)
     recovery: RecoveryPolicy = Field(default_factory=RecoveryPolicy)
 
     @classmethod

@@ -60,6 +60,7 @@ def _self_ms(span: dict[str, Any], children: list[dict[str, Any]]) -> float:
 
 def _operations(traces: list[dict[str, Any]], total_ms: float) -> list[dict[str, Any]]:
     acc: dict[str, list[float]] = defaultdict(lambda: [0, 0.0, 0.0])  # calls, sum, self
+    services = {}  # operation -> the service it calls, for calls to another service
     for t in traces:
         children = defaultdict(list)
         for s in t["spans"]:
@@ -69,8 +70,11 @@ def _operations(traces: list[dict[str, Any]], total_ms: float) -> list[dict[str,
             a[0] += 1
             a[1] += s["duration_ms"]
             a[2] += _self_ms(s, children[s["id"]])
+            if service := s["attributes"].get("peer.service"):
+                services[s["name"]] = service
     ops = [{"name": name, "calls_per_request": round(calls / len(traces), 1), "avg_ms": round(ms / calls, 1),
-            "share": round(self_ms / total_ms, 3)} for name, (calls, ms, self_ms) in acc.items()]
+            "share": round(self_ms / total_ms, 3), **({"service": services[name]} if name in services else {})}
+           for name, (calls, ms, self_ms) in acc.items()]
     return sorted(ops, key=lambda o: o["share"], reverse=True)[:MAX_OPERATIONS]
 
 

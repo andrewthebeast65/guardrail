@@ -14,12 +14,13 @@ class ReproAgent(Agent):
         if dx.recommended_action != "code_fix" or not dx.repro_test:
             return
         inc = self.ctx.incidents.transition(event.incident_id, "reproducing")
+        target = self.ctx.target(inc.service)
         test_path = f"{self.ctx.policy.policy.repo.regression_test_dir}/test_{inc.id.replace('-', '_')}.py"
-        gate = self.ctx.policy.check_regression_test(self.ctx.repo_root, test_path)
+        gate = self.ctx.policy.check_regression_test(target.repo_root, test_path)
         if not gate.allowed:
             await self.emit(Topics.POLICY_VIOLATION, inc.id, {"stage": "repro", "reasons": gate.reasons}, event)
             return await self.escalate(inc.id, "; ".join(gate.reasons), event)
-        result = await self.blocking(self.ctx.sandbox.run_tests, [test_path], {test_path: dx.repro_test})
+        result = await self.blocking(target.sandbox.run_tests, [test_path], {test_path: dx.repro_test})
         if result.infra_error:
             return await self.escalate(inc.id, f"sandbox unavailable: {result.infra_error}", event)
         reproduced = result.tests_failed

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..events import Event, Topics
-from .base import Agent
+from .base import Agent, read_sources
 
 
 def incident_files(context: dict[str, Any]) -> list[str]:
@@ -20,7 +20,7 @@ class DiagnosisAgent(Agent):
 
     async def handle(self, event: Event) -> None:
         inc = self.ctx.incidents.transition(event.incident_id, "diagnosing")
-        sources = self.read_sources(incident_files(inc.context))
+        sources = read_sources(self.ctx.target(inc.service).repo_root, incident_files(inc.context))
         dx = await self.blocking(self.ctx.reasoner.diagnose, inc.model_dump(), sources)
         self.ctx.incidents.update_context(inc.id, diagnosis=dx.model_dump())
         self.ctx.incidents.note(inc.id, "diagnosed", reasoner=self.ctx.reasoner.name,

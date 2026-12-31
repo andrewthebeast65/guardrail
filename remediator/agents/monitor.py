@@ -25,8 +25,10 @@ import urllib.parse
 from pydantic import BaseModel
 
 from ..baseline import BaselineConfig, ServiceBaselines
+from ..correlation import blame
 from ..events import Topics
 from ..metrics import MetricsSource, MetricsUnavailable, ServiceMetricsSource
+from ..service_client import ServiceClient
 from ..state import StateBackend
 from ..tracing import analyze, slow_route
 from .base import Agent
@@ -46,17 +48,28 @@ class Thresholds(BaseModel):
 SIGNALS = {"error_rate": ("error_spike", "error_rate"), "p95_ms": ("latency_spike", "p95_ms")}
 
 
+def describe(d: dict, m: dict) -> str:
+    """One `detection` in words, with the numbers of the snapshot it came from."""
+    if d["reasons"] == ["unhealthy"]:
+        return "service reports unhealthy"
+    value = f"{d['value']:.1%}" if d["signal"] == "error_rate" else f"{d['value']:.0f} ms"
+    routes = ", ".join(r["path"] for r in d["routes"])
+    return (f"{d['signal'].removesuffix('_ms').replace('_', ' ')} {value} over {m['requests']} requests "
+            f"({', '.join(r.replace('_', ' ') for r in d['reasons'])}{': ' + routes if routes else ''})")
+
+
 class MonitorAgent(Agent):
     name = "monitor"
 
     def __init__(self, ctx, thresholds: Thresholds | None = None, interval_s: float = 2.0,
                  metrics: MetricsSource | None = None, clock=time.time,
-                 state: StateBackend | None = None):
+                 state: StateBackend | None = None, service: ServiceClient | None = None):
         super().__init__(ctx)
+        self.service = service or ctx.service
         self.t = thresholds or Thresholds()
-        self.metrics = metrics or ServiceMetricsSource(ctx.service)
+        self.metrics = metrics or ServiceMetricsSource(self.service)
         self.clock = clock
-        self.baselines = ServiceBaselines(ctx.service.name, self.t.baseline, state, clock)
+        self.baselines = ServiceBaselines(self.service.name, self.t.baseline, state, clock)
         self.baseline = self.baselines.service  # the service-wide detector
         self.interval_s = interval_s
         self._last_fired: dict[str, float] = {}
@@ -135,9 +148,10 @@ class MonitorAgent(Agent):
             spans = None
             if kind == "latency_spike":
                 spans = await self._trace_summary(now - m["window_s"], slow_route(m, detection))
-            await self.emit(Topics.ANOMALY, None, {"service": self.ctx.service.name, "kind": kind,
+            await self.emit(Topics.ANOMALY, None, {"service": self.service.name, "kind": kind,
                                                    "metrics": m, "errors": errors[-5:],
-                                                   "detection": detection, "spans": spans})
+                                                   "detection": detection, "spans": spans,
+                                                   "blame": blame(kind, errors, spans)})
             fired.append(kind)
         return fired
 
@@ -145,7 +159,7 @@ class MonitorAgent(Agent):
         """Captured exceptions for the anomaly. If the service cannot be reached (it may be the
         thing that is down), the anomaly still fires, just without stack traces."""
         try:
-            return await self.blocking(self.ctx.service.get, f"/internal/errors?since={since}")
+            return await self.blocking(self.service.get, f"/internal/errors?since={since}")
         except Exception as exc:
             log.warning("monitor: could not fetch captured errors: %s", exc)
             return []
@@ -155,7 +169,7 @@ class MonitorAgent(Agent):
         fires without it if the trace feed cannot be read."""
         query = {"since": since, **({"path": path} if path else {})}
         try:
-            traces = await self.blocking(self.ctx.service.get,
+            traces = await self.blocking(self.service.get,
                                          "/internal/traces?" + urllib.parse.urlencode(query))
             return analyze(traces, path)
         except Exception as exc:

@@ -70,6 +70,8 @@ class NotifierAgent(Agent):
                                    if self.control_url and inc else None)}
         where = f"{inc.service} {inc.kind.replace('_', ' ')}" if inc else str(event.incident_id)
         cause = (inc.context.get("diagnosis") or {}).get("summary") if inc else None
+        affected = sorted({a["service"] for a in inc.context.get("affected", [])}) if inc else []
+        also = f"\nAlso failing because of this: {', '.join(affected)}" if affected else ""
         if event.topic in (Topics.APPROVAL_REQUESTED, Topics.APPROVAL_REMINDER):
             reminder = event.topic == Topics.APPROVAL_REMINDER
             title = f"{p['action']} for {where}"
@@ -79,13 +81,14 @@ class NotifierAgent(Agent):
                 kind="approval_reminder" if reminder else "approval_requested",
                 title=(f"Reminder, {left} min left to decide: {title}" if reminder
                        else f"Approval needed: {title}"),
-                text=p["summary"] + (f"\nDiagnosis: {cause}" if cause else ""),
+                text=p["summary"] + (f"\nDiagnosis: {cause}" if cause else "") + also,
                 approval_id=p["id"], action=p["action"], expires_at=p["expires_at"],
                 diff=p["details"].get("diff"),
                 decision_url=f"{self.control_url}/approvals/{p['id']}/decision" if self.control_url else None,
                 **common)
         return Notification(kind="incident_escalated", title=f"Needs a human: {where}",
-                            text=f"Reason: {p['reason']}" + (f"\nDiagnosis: {cause}" if cause else ""), **common)
+                            text=f"Reason: {p['reason']}" + (f"\nDiagnosis: {cause}" if cause else "") + also,
+                            **common)
 
     async def _deliver(self, channel: Channel, n: Notification) -> None:
         attempt = 0

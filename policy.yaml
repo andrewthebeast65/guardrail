@@ -36,6 +36,11 @@ canary:                             # after a rollback, before the incident coun
   max_failed_checks: 3              # in total; then escalate
   timeout_s: 300                    # no verdict by then is inconclusive: escalate
 
+correlation:                        # a service that fails because one it depends on does
+  hold_s: 15                        # wait this long for the dependency's own incident, then act alone
+  active_s: 300                     # an incident not seen for this long does not explain a new failure
+  recovery_s: 90                    # once the cause is fixed, the caller must be clean by then, or escalate
+
 recovery:
   resume_on_start: true             # re-drive incidents left mid-pipeline by a restart
   max_resumes: 2                    # per incident; then escalate instead of looping on a crash

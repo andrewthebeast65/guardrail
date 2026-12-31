@@ -24,10 +24,11 @@ class RollbackAgent(Agent):
         decision = self.ctx.policy.check_action("rollback")
         if not decision.allowed:
             return await self.escalate(inc.id, "rollback blocked at execution: " + "; ".join(decision.reasons), event)
+        service = self.ctx.target(inc.service).service
         self.ctx.incidents.transition(inc.id, "mitigating")
         to_version = req["details"]["to_version"]
         from_version = inc.context.get("metrics", {}).get("version")
-        result = await self.blocking(self.ctx.service.post, "/internal/rollback", {"to_version": to_version})
+        result = await self.blocking(service.post, "/internal/rollback", {"to_version": to_version})
         self.ctx.policy.record("rollback")
         await self.emit(Topics.ACTION_EXECUTED, inc.id, {"action": "rollback", "to_version": to_version,
                                                          "result": result, "approved_by": req["decided_by"]}, event)

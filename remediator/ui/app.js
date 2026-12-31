@@ -96,7 +96,25 @@ function drawCanary(c) {
     h("p", { class: "muted" }, `${c.checks} checks, ${c.clean_checks} clean, ${c.failed_checks} failed.`)];
 }
 
-const SECTIONS = ["head", "diagnosis", "decision", "canary", "change", "timeline"];
+const incidentLink = (id, text) => h("a", { href: `#/incidents/${encodeURIComponent(id)}` }, text);
+
+function drawCorrelation(state, c, affected) {
+  const out = [];
+  if (c?.caused_by) {
+    out.push(h("p", {}, state === "linked" ? "Caused by " : "Was linked to ",
+      incidentLink(c.caused_by, `an incident in ${c.dependency}`), ". ",
+      state === "linked" && "Nothing is changed here; this closes when its own traffic is clean again."));
+  } else if (state === "correlating") {
+    out.push(h("p", {}, `The evidence points to ${c.dependency}. Waiting for an incident there that explains it.`));
+  }
+  if (affected.length) {
+    out.push(h("p", {}, "Also failing because of this: ",
+      affected.flatMap((a, i) => [i > 0 && ", ", incidentLink(a.incident_id, a.service)])));
+  }
+  return out.length ? [h("h2", {}, "Related incidents"), ...out] : [];
+}
+
+const SECTIONS = ["head", "correlation", "diagnosis", "decision", "canary", "change", "timeline"];
 
 function drawDetail(inc) {
   const main = $("detail");
@@ -115,9 +133,13 @@ function drawDetail(inc) {
     h("p", { class: "muted" }, stateLabel(inc.state), `, ${inc.severity}, opened ${when(inc.opened_at)}, `,
       h("span", { class: "id" }, inc.id))]);
 
-  draw(at.diagnosis, ctx.diagnosis || null, () => {
+  draw(at.correlation, [inc.state, ctx.correlation, ctx.affected], () =>
+    drawCorrelation(inc.state, ctx.correlation, ctx.affected || []));
+
+  draw(at.diagnosis, [ctx.diagnosis || null, inc.state], () => {
     const dx = ctx.diagnosis;
-    if (!dx) return h("p", { class: "muted" }, "No diagnosis yet.");
+    if (!dx) return ["linked", "correlating"].includes(inc.state) || inc.state === "resolved" ? []
+      : h("p", { class: "muted" }, "No diagnosis yet.");
     return [h("h2", {}, "Diagnosis"), h("p", {}, dx.summary), h("p", {}, dx.root_cause),
       h("p", { class: "muted" }, `Recommended: ${words(dx.recommended_action)}. `,
         `Confidence ${Math.round(dx.confidence * 100)}%.`)];

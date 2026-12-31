@@ -102,6 +102,7 @@ def create_app(platform: Platform, control_url: str | None = None) -> FastAPI:
                 apr = waiting.get(i.id)
                 out.append(i.model_dump(include={"id", "service", "kind", "severity", "state", "opened_at"}) | {
                     "summary": (i.context.get("diagnosis") or {}).get("summary"),
+                    "caused_by": (i.context.get("correlation") or {}).get("caused_by"),
                     "pending_approval": apr and {"id": apr.id, "action": apr.action, "expires_at": apr.expires_at}})
             return out
         return await platform.call(read)

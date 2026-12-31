@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from .state import INCIDENTS, StateBackend
 
-State = Literal["open", "diagnosing", "reproducing", "fixing", "verifying", "awaiting_approval",
+State = Literal["open", "correlating", "linked", "diagnosing", "reproducing", "fixing", "verifying", "awaiting_approval",
                 "mitigating", "canary", "pr_opened", "mitigated", "escalated", "resolved"]
 
 
@@ -30,7 +30,8 @@ class Incident(BaseModel):
 
 
 # States where the platform has finished its own work on the incident.
-TERMINAL = {"pr_opened", "mitigated", "escalated", "resolved"}
+# `linked` is another service's failure showing up here: the work happens on that service's incident.
+TERMINAL = {"linked", "pr_opened", "mitigated", "escalated", "resolved"}
 # A PR'd or escalated incident still owns its signature until the fix ships or a human closes it,
 # so repeat anomalies are folded into it instead of opening duplicates.
 CLOSED = {"mitigated", "resolved"}

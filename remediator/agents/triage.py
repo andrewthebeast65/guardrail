@@ -1,8 +1,11 @@
 """Deduplicates anomalies into incidents and assigns severity."""
 from __future__ import annotations
 
+import time
+
+from ..correlation import explains
 from ..events import Event, Topics
-from ..incidents import Incident
+from ..incidents import CLOSED, Incident
 from .base import Agent
 
 
@@ -35,16 +38,48 @@ class TriageAgent(Agent):
         sig = signature(p)
         existing = self.ctx.incidents.open_with_signature(sig)
         if existing:
-            self.ctx.incidents.note(existing.id, "duplicate anomaly suppressed", event_id=event.event_id)
-            return
+            self.ctx.incidents.update_context(existing.id, last_seen_at=event.ts)
+            if not self._link_is_stale(existing, p):
+                self.ctx.incidents.note(existing.id, "duplicate anomaly suppressed", event_id=event.event_id)
+                return
         gate = self.ctx.policy.check_new_incident(self.ctx.incidents.open_count())
         if not gate.allowed:
             await self.emit(Topics.POLICY_VIOLATION, None, {"stage": "triage", "reasons": gate.reasons}, event)
             return
-        inc = self.ctx.incidents.add(Incident(service=p["service"], kind=p["kind"], signature=sig,
-                                              severity=severity(p),
-                                              context={"metrics": p["metrics"], "errors": p.get("errors", []),
-                                                       "detection": p.get("detection"),
-                                                       "spans": p.get("spans")}))
-        self.ctx.incidents.note(inc.id, "opened", anomaly=event.event_id)
-        await self.emit(Topics.INCIDENT_OPENED, inc.id, inc.model_dump(), event)
+        context = {"metrics": p["metrics"], "errors": p.get("errors", []),
+                   "detection": p.get("detection"), "spans": p.get("spans")}
+        held = self._blames_dependency(p)
+        if held:
+            context["correlation"] = {**p["blame"],
+                                      "hold_until": event.ts + self.ctx.policy.policy.correlation.hold_s}
+        state = "correlating" if held else "open"
+        if existing:
+            existing.context.pop("correlation", None)
+            self.ctx.incidents.update_context(existing.id, **context)
+            inc = self.ctx.incidents.transition(existing.id, state, reason="its cause no longer explains it")
+        else:
+            inc = self.ctx.incidents.add(Incident(service=p["service"], kind=p["kind"], signature=sig, state=state,
+                                                  severity=severity(p), context=context))
+            self.ctx.incidents.note(inc.id, "opened", anomaly=event.event_id)
+        if not held:  # else the correlation agent takes it from here
+            await self.emit(Topics.INCIDENT_OPENED, inc.id, inc.model_dump(), event)
+
+    def _blames_dependency(self, p: dict) -> bool:
+        """Whether the evidence points to a service that this one depends on and that we watch too."""
+        dep = (p.get("blame") or {}).get("dependency")
+        return (dep is not None and dep != p["service"] and self.ctx.monitors(dep)
+                and dep in self.ctx.dependencies.get(p["service"], ()))
+
+    def _link_is_stale(self, existing: Incident, p: dict) -> bool:
+        """Whether a linked incident fires again and the incident it is linked to is not why.
+
+        Folding it in regardless would hide a new failure behind an old one for as long as the old one
+        stays open, which for a pull request can be days.
+        """
+        if existing.state != "linked":
+            return False
+        root = self.ctx.incidents.get(existing.context["correlation"]["caused_by"])
+        if root.state in CLOSED:
+            return False  # the correlation agent is checking the recovery and escalates if there is none
+        return not (self._blames_dependency(p) and
+                    explains(root, p["blame"], time.time(), self.ctx.policy.policy.correlation.active_s))

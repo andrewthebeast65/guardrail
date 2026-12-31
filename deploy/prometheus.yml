@@ -1,4 +1,4 @@
-# Scrapes the demo checkout service's /metrics. Used by `docker compose up prometheus`;
+# Scrapes the demo services' /metrics. Used by `docker compose up prometheus`;
 # point the platform at it with `python -m remediator.demo --prometheus http://localhost:9090`.
 global:
   scrape_interval: 2s       # short, so the demo's 30s PromQL windows have enough samples
@@ -7,4 +7,8 @@ scrape_configs:
   - job_name: checkout
     metrics_path: /metrics
     static_configs:
-      - targets: ["127.0.0.1:8099"]   # the demo binds the service to localhost (host network)
+      - targets: ["127.0.0.1:8099"]   # the demo binds the services to localhost (host network)
+  - job_name: storefront
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["127.0.0.1:8098"]

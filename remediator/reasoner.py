@@ -129,6 +129,15 @@ class RuleReasoner:
         err = _top_error(incident)
         if kind == "error_spike" and err and err.get("frames"):
             frame = err["frames"][-1]
+            if dep := err.get("dependency"):
+                return Diagnosis(
+                    category="infra",
+                    summary=f"{err['request']['method']} {err['request']['path']} fails because the "
+                            f"{dep['service']} service does ({dep['failure']}).",
+                    root_cause=f"{frame['func']} ({frame['file']}:{frame['line']}) got no usable answer: "
+                               f"{err['message']}. The fault is on the {dep['service']} side of the call; "
+                               "no code change here fixes it.",
+                    suspected_files=[], confidence=0.6, recommended_action="escalate")
             if err["type"] in UNREACHABLE:
                 return Diagnosis(
                     category="infra",
@@ -208,8 +217,9 @@ Use code_fix only for a bug in application code that a small, local change fixes
 then include a complete pytest file (repro_test) that fails on the current code. The
 test imports the FastAPI app as `from app.main import app` and uses
 fastapi.testclient.TestClient. For latency, context.spans says where request time goes and
-flags N+1 calls; test the number of calls (app.tracing.TRACES), never wall-clock time. Use rollback when a recent deploy is the cause. Use
-escalate when you are not confident.
+flags N+1 calls (an operation with a `service` calls that other service); test the number of calls (app.tracing.TRACES), never wall-clock time. Use rollback when a recent deploy is the cause. Use
+escalate when you are not confident, or when the captured errors carry a `dependency`: that
+other service failed, and code here cannot fix it.
 
 When asked for a fix: return the smallest patch that fixes the root cause. Edits are
 exact search/replace on the given source (search must match exactly once). Never edit
