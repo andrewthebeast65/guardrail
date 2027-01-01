@@ -88,7 +88,9 @@ class Telemetry:
             h[-2] += seconds
             h[-1] += 1
 
-    def record_error(self, exc: BaseException, method: str, path: str, body) -> None:
+    def record_error(self, exc: BaseException, method: str, path: str, body,
+                     ids: dict[str, str] | None = None) -> None:
+        """`ids` (see `tracing.span_ids`) says which traced request raised it."""
         frames = []
         for fr in traceback.extract_tb(exc.__traceback__):
             fn = os.path.abspath(fr.filename)
@@ -98,7 +100,7 @@ class Telemetry:
         record = {
             "ts": time.time(), "type": type(exc).__name__, "message": str(exc),
             "request": {"method": method, "path": path, "json": body},
-            "frames": frames,
+            "frames": frames, **(ids or {}),
         }
         if dependency := getattr(exc, "dependency", None):  # another service failed, not this one
             record["dependency"] = dependency

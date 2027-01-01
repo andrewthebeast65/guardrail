@@ -5,31 +5,31 @@
   "signature": "checkout:error_spike:KeyError@app/pricing.py:apply_coupon",
   "severity": "sev2",
   "state": "open",
-  "opened_at": 1798600668.8937573,
+  "opened_at": 1798773590.3966684,
   "context": {
     "metrics": {
       "window_s": 30.0,
       "requests": 10,
       "errors": 4,
       "error_rate": 0.4,
-      "p95_ms": 2.8,
+      "p95_ms": 6.0,
       "by_path": {
         "/checkout": {
           "requests": 10,
           "errors": 4,
-          "max_ms": 2.813259000049584,
-          "p95_ms": 2.8
+          "max_ms": 5.959647999986828,
+          "p95_ms": 6.0
         }
       },
       "version": "1.4.0",
       "previous_version": null,
-      "deployed_at": 1798600668.727162,
+      "deployed_at": 1798773590.2256858,
       "healthy": true,
       "source": "service"
     },
     "errors": [
       {
-        "ts": 1798600668.8021104,
+        "ts": 1798773590.3050752,
         "type": "KeyError",
         "message": "'WINTER25'",
         "request": {
@@ -71,10 +71,12 @@
             "func": "apply_coupon",
             "code": "pct = COUPONS[code]"
           }
-        ]
+        ],
+        "trace_id": "e3589d05548bb7fa7092b503cccc0ea6",
+        "span_id": "3ef9413a03bdbe63"
       },
       {
-        "ts": 1798600668.805779,
+        "ts": 1798773590.308388,
         "type": "KeyError",
         "message": "'WINTER25'",
         "request": {
@@ -116,10 +118,12 @@
             "func": "apply_coupon",
             "code": "pct = COUPONS[code]"
           }
-        ]
+        ],
+        "trace_id": "4a24709ac38bcd461133da7af43c2e6b",
+        "span_id": "a94c46d747964f5b"
       },
       {
-        "ts": 1798600668.8095348,
+        "ts": 1798773590.3111584,
         "type": "KeyError",
         "message": "'WINTER25'",
         "request": {
@@ -161,10 +165,12 @@
             "func": "apply_coupon",
             "code": "pct = COUPONS[code]"
           }
-        ]
+        ],
+        "trace_id": "0263b43cf9e382401fc52f688500f60a",
+        "span_id": "73922a0bba8cbaf2"
       },
       {
-        "ts": 1798600668.8130603,
+        "ts": 1798773590.313819,
         "type": "KeyError",
         "message": "'WINTER25'",
         "request": {
@@ -206,7 +212,9 @@
             "func": "apply_coupon",
             "code": "pct = COUPONS[code]"
           }
-        ]
+        ],
+        "trace_id": "7b6ec9a0011f1af34ad8836579d2d2b8",
+        "span_id": "84b0f11b85ab8028"
       }
     ],
     "detection": {
@@ -233,9 +241,9 @@
   },
   "timeline": [
     {
-      "ts": 1798600668.8937638,
+      "ts": 1798773590.3966782,
       "what": "opened",
-      "anomaly": "f0f723fc4668"
+      "anomaly": "fa3cb7f1577d"
     }
   ],
   "fix_attempts": 0

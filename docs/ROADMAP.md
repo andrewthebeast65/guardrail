@@ -29,6 +29,6 @@ Each item is a self-contained increment: code, tests, and docs together. Checked
 - [x] Reasoner eval set: recorded incidents with expected diagnoses, graded through the sandbox and a holdout test
 - [ ] Run the eval set against Claude, publish the scores next to the rules engine's, and add the cases it gets wrong
 - [x] Second demo service and cross-service correlation (dependency graph)
-- [ ] Follow correlation across services with trace context (`traceparent`), so a caller's slow or failed request names the exact request in the dependency, and check `depends_on` against the calls seen in traces
+- [x] Follow correlation across services with trace context (`traceparent`), so a caller's slow or failed request names the exact request in the dependency, and check `depends_on` against the calls seen in traces
 - [ ] Kubernetes deployment (Helm chart) for the platform and demo service
 - [ ] Load generator scenarios and a recorded demo GIF for the README

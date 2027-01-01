@@ -5,39 +5,39 @@
   "signature": "checkout:latency_spike",
   "severity": "sev3",
   "state": "open",
-  "opened_at": 1798600667.6091957,
+  "opened_at": 1798773592.9691331,
   "context": {
     "metrics": {
       "window_s": 30.0,
       "requests": 6,
       "errors": 0,
       "error_rate": 0.0,
-      "p95_ms": 602.3,
+      "p95_ms": 602.0,
       "by_path": {
         "/checkout": {
           "requests": 6,
           "errors": 0,
-          "max_ms": 602.2767079999767,
-          "p95_ms": 602.3
+          "max_ms": 602.0068859999697,
+          "p95_ms": 602.0
         }
       },
       "version": "1.4.0",
       "previous_version": null,
-      "deployed_at": 1798600663.828716,
+      "deployed_at": 1798773589.1880646,
       "healthy": true,
       "source": "service"
     },
     "errors": [],
     "detection": {
       "signal": "p95_ms",
-      "value": 602.3,
+      "value": 602.0,
       "reasons": [
         "ceiling"
       ],
       "ceiling": 400.0,
       "baseline": {
         "signal": "p95_ms",
-        "value": 602.3,
+        "value": 602.0,
         "ready": false,
         "anomalous": false,
         "baseline": null,
@@ -51,13 +51,13 @@
     "spans": {
       "path": "/checkout",
       "traces": 6,
-      "avg_ms": 601.8,
+      "avg_ms": 601.5,
       "operations": [
         {
           "name": "inventory.reserve",
           "calls_per_request": 1.0,
           "avg_ms": 600.2,
-          "share": 0.997
+          "share": 0.998
         }
       ],
       "n_plus_one": null
@@ -65,9 +65,9 @@
   },
   "timeline": [
     {
-      "ts": 1798600667.6092017,
+      "ts": 1798773592.9691405,
       "what": "opened",
-      "anomaly": "748fbb8351e1"
+      "anomaly": "6594be62c18c"
     }
   ],
   "fix_attempts": 0

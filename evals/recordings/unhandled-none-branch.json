@@ -5,31 +5,31 @@
   "signature": "checkout:error_spike:KeyError@app/pricing.py:shipping",
   "severity": "sev2",
   "state": "open",
-  "opened_at": 1798600668.4767418,
+  "opened_at": 1798773589.8496542,
   "context": {
     "metrics": {
       "window_s": 30.0,
       "requests": 10,
       "errors": 4,
       "error_rate": 0.4,
-      "p95_ms": 2.8,
+      "p95_ms": 6.3,
       "by_path": {
         "/checkout": {
           "requests": 10,
           "errors": 4,
-          "max_ms": 2.8024490000007063,
-          "p95_ms": 2.8
+          "max_ms": 6.271088999994845,
+          "p95_ms": 6.3
         }
       },
       "version": "1.4.0",
       "previous_version": null,
-      "deployed_at": 1798600668.3127708,
+      "deployed_at": 1798773589.6770093,
       "healthy": true,
       "source": "service"
     },
     "errors": [
       {
-        "ts": 1798600668.3881805,
+        "ts": 1798773589.7546616,
         "type": "KeyError",
         "message": "'drone'",
         "request": {
@@ -65,10 +65,12 @@
             "func": "shipping",
             "code": "cents = SHIPPING[method]"
           }
-        ]
+        ],
+        "trace_id": "63137d52e650dd4c7a54cc6e505f681d",
+        "span_id": "2193d56c97562c2c"
       },
       {
-        "ts": 1798600668.3917665,
+        "ts": 1798773589.7582893,
         "type": "KeyError",
         "message": "'drone'",
         "request": {
@@ -104,10 +106,12 @@
             "func": "shipping",
             "code": "cents = SHIPPING[method]"
           }
-        ]
+        ],
+        "trace_id": "9ead75ad8b0fc2e94381ba8ffa1aaaf6",
+        "span_id": "a64fefc25fef25a0"
       },
       {
-        "ts": 1798600668.3952754,
+        "ts": 1798773589.7609634,
         "type": "KeyError",
         "message": "'drone'",
         "request": {
@@ -143,10 +147,12 @@
             "func": "shipping",
             "code": "cents = SHIPPING[method]"
           }
-        ]
+        ],
+        "trace_id": "457cbe42cba614cb26812149f0293fad",
+        "span_id": "0735656efcbbc0ae"
       },
       {
-        "ts": 1798600668.3985379,
+        "ts": 1798773589.7635655,
         "type": "KeyError",
         "message": "'drone'",
         "request": {
@@ -182,7 +188,9 @@
             "func": "shipping",
             "code": "cents = SHIPPING[method]"
           }
-        ]
+        ],
+        "trace_id": "b6a91eb2dfc5323024c5405f075bdecd",
+        "span_id": "1a5188ad3da9ee7a"
       }
     ],
     "detection": {
@@ -209,9 +217,9 @@
   },
   "timeline": [
     {
-      "ts": 1798600668.4767482,
+      "ts": 1798773589.8496633,
       "what": "opened",
-      "anomaly": "4a331c59aebd"
+      "anomaly": "c0ffa296ea58"
     }
   ],
   "fix_attempts": 0

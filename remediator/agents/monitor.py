@@ -14,6 +14,10 @@ The metrics source is pluggable (see `remediator/metrics.py`): the service's own
 default, or Prometheus. Captured exceptions and request traces always come from the service's own
 feeds, which stand in for a log/trace pipeline. A latency anomaly carries a summary of the slow
 route's traces (`remediator/tracing.py`).
+
+When an anomaly blames another monitored service, a few of the failed or slow calls are followed into
+that service's traces, so the incident names the exact requests behind it. Traces are also read on a slow
+timer, to compare the calls a service makes with its `depends_on` (`remediator/dependencies.py`).
 """
 from __future__ import annotations
 
@@ -30,10 +34,14 @@ from ..events import Topics
 from ..metrics import MetricsSource, MetricsUnavailable, ServiceMetricsSource
 from ..service_client import ServiceClient
 from ..state import StateBackend
-from ..tracing import analyze, slow_route
+from ..tracing import analyze, calls_to, follow, slow_route
 from .base import Agent
 
 log = logging.getLogger(__name__)
+
+MAX_FOLLOWED = 3        # calls followed into the blamed service, per anomaly
+FOLLOW_TIMEOUT_S = 3.0  # for all of it: the blamed service may hang, and the anomaly must not wait for it
+DEPENDENCY_CHECK_S = 30.0
 
 
 class Thresholds(BaseModel):
@@ -73,6 +81,7 @@ class MonitorAgent(Agent):
         self.baseline = self.baselines.service  # the service-wide detector
         self.interval_s = interval_s
         self._last_fired: dict[str, float] = {}
+        self._dependencies_checked_at = float("-inf")
         self._task: asyncio.Task | None = None
 
     def assess(self, m: dict) -> dict[str, dict]:
@@ -145,14 +154,20 @@ class MonitorAgent(Agent):
             errors = []
             if kind in ("error_spike", "deploy_regression"):
                 errors = await self._recent_errors(now - m["window_s"])
-            spans = None
+            spans, traces = None, []
             if kind == "latency_spike":
-                spans = await self._trace_summary(now - m["window_s"], slow_route(m, detection))
+                spans, traces = await self._trace_summary(now - m["window_s"], slow_route(m, detection))
+            blamed = blame(kind, errors, spans)
+            if blamed:
+                blamed["requests"] = await self._follow_calls(blamed["dependency"], errors, traces)
             await self.emit(Topics.ANOMALY, None, {"service": self.service.name, "kind": kind,
                                                    "metrics": m, "errors": errors[-5:],
                                                    "detection": detection, "spans": spans,
-                                                   "blame": blame(kind, errors, spans)})
+                                                   "blame": blamed})
             fired.append(kind)
+        if now - self._dependencies_checked_at >= DEPENDENCY_CHECK_S:
+            self._dependencies_checked_at = now
+            await self._check_dependencies()
         return fired
 
     async def _recent_errors(self, since: float) -> list[dict]:
@@ -164,17 +179,61 @@ class MonitorAgent(Agent):
             log.warning("monitor: could not fetch captured errors: %s", exc)
             return []
 
-    async def _trace_summary(self, since: float, path: str | None) -> dict | None:
-        """Where the slow route spends its time. Like stack traces, nice to have: the anomaly
-        fires without it if the trace feed cannot be read."""
+    async def _trace_summary(self, since: float, path: str | None) -> tuple[dict | None, list[dict]]:
+        """Where the slow route spends its time, and the traces that say so. Like stack traces, nice to
+        have: the anomaly fires without it if the trace feed cannot be read."""
         query = {"since": since, **({"path": path} if path else {})}
         try:
             traces = await self.blocking(self.service.get,
                                          "/internal/traces?" + urllib.parse.urlencode(query))
-            return analyze(traces, path)
+            return analyze(traces, path), traces
         except Exception as exc:
             log.warning("monitor: could not analyze request traces: %s", exc)
-            return None
+            return None, []
+
+    async def _follow_calls(self, dependency: str, errors: list[dict], traces: list[dict]) -> list[dict]:
+        """The requests in `dependency` behind this anomaly: behind the newest captured errors that blame
+        it, or else behind the slowest of `traces`. Evidence only; the anomaly fires without it too."""
+        if not self.ctx.monitors(dependency):
+            return []
+        callee = self.ctx.target(dependency).service
+
+        async def read(client: ServiceClient, path: str, **query) -> list[dict]:
+            return await self.blocking(client.get, f"{path}?{urllib.parse.urlencode(query, doseq=True)}")
+
+        try:
+            async with asyncio.timeout(FOLLOW_TIMEOUT_S):
+                if errors:
+                    ids = [(e["trace_id"], e["span_id"]) for e in reversed(errors) if e.get("trace_id")
+                           and (e.get("dependency") or {}).get("service") == dependency][:MAX_FOLLOWED]
+                    if not ids:
+                        return []
+                    found = {(t["trace_id"], t["span_id"]): t for t in await read(
+                        self.service, "/internal/traces", trace_id=[t for t, _ in ids], limit=100)}
+                    traces = [found[i] for i in ids if i in found]
+                calls = calls_to(dependency, traces, failed=bool(errors))[:MAX_FOLLOWED]
+                if not calls:
+                    return []
+                return follow(dependency, calls,
+                              await read(callee, "/internal/traces", trace_id=[c["trace_id"] for c in calls], limit=100),
+                              await read(callee, "/internal/errors"))
+        except Exception as exc:
+            log.warning("monitor: could not follow calls from %s to %s: %s", self.service.name, dependency,
+                        exc or type(exc).__name__)
+            return []
+
+    async def _check_dependencies(self) -> None:
+        """Note which services this one calls, and warn once about each that `depends_on` leaves out."""
+        name, calls = self.service.name, self.ctx.calls
+        query = urllib.parse.urlencode({"since": calls.since(name), "limit": 100})
+        try:
+            new = calls.record(name, await self.blocking(self.service.get, f"/internal/traces?{query}"))
+        except Exception as exc:
+            log.warning("monitor: could not read the calls that %s makes: %s", name, exc)
+            return
+        for callee in sorted(filter(self.ctx.monitors, new - self.ctx.dependencies.get(name, frozenset()))):
+            log.warning("%s calls %s, which is missing from its depends_on: failures that %s causes there "
+                        "will not be correlated", name, callee, callee)
 
     async def _loop(self) -> None:
         while True:

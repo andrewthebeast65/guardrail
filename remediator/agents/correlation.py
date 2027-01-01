@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 import time
 
-from ..correlation import find_root
+from ..correlation import find_root, first_request
 from ..events import Topics
 from ..incidents import CLOSED, Incident
 from .base import PollingAgent
@@ -52,7 +52,7 @@ class CorrelationAgent(PollingAgent):
         root = find_root(self.ctx.incidents, inc, c, now, self.ctx.policy.policy.correlation.active_s, final=held_out)
         if root is not None:
             self.ctx.incidents.update_context(inc.id, correlation={**c, "caused_by": root.id})
-            self.ctx.incidents.transition(inc.id, "linked", caused_by=root.id, service=root.service)
+            self.ctx.incidents.transition(inc.id, "linked", caused_by=root.id, service=root.service, request=first_request(c))
             affected = [a for a in root.context.get("affected", []) if a["incident_id"] != inc.id]
             self.ctx.incidents.update_context(
                 root.id, affected=[*affected, {"incident_id": inc.id, "service": inc.service, "kind": inc.kind}])

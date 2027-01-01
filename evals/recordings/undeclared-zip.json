@@ -5,31 +5,31 @@
   "signature": "checkout:error_spike:KeyError@app/pricing.py:zone",
   "severity": "sev2",
   "state": "open",
-  "opened_at": 1798600668.062277,
+  "opened_at": 1798773589.8406975,
   "context": {
     "metrics": {
       "window_s": 30.0,
       "requests": 10,
       "errors": 4,
       "error_rate": 0.4,
-      "p95_ms": 3.0,
+      "p95_ms": 6.3,
       "by_path": {
         "/checkout": {
           "requests": 10,
           "errors": 4,
-          "max_ms": 2.9553949999581164,
-          "p95_ms": 3.0
+          "max_ms": 6.337088000009317,
+          "p95_ms": 6.3
         }
       },
       "version": "1.4.0",
       "previous_version": null,
-      "deployed_at": 1798600667.8839474,
+      "deployed_at": 1798773589.6556852,
       "healthy": true,
       "source": "service"
     },
     "errors": [
       {
-        "ts": 1798600667.9610326,
+        "ts": 1798773589.7401352,
         "type": "KeyError",
         "message": "'zip'",
         "request": {
@@ -67,10 +67,12 @@
             "func": "zone",
             "code": "return req.ship_to[\"zip\"][:2]"
           }
-        ]
+        ],
+        "trace_id": "2aaf9dd438093706c509079c485ae445",
+        "span_id": "7191a4f1ca6eb0db"
       },
       {
-        "ts": 1798600667.9651752,
+        "ts": 1798773589.7435758,
         "type": "KeyError",
         "message": "'zip'",
         "request": {
@@ -108,10 +110,12 @@
             "func": "zone",
             "code": "return req.ship_to[\"zip\"][:2]"
           }
-        ]
+        ],
+        "trace_id": "d9d59e555d0fe73fa0ad711b08593607",
+        "span_id": "4ce6404ac1a9e3a5"
       },
       {
-        "ts": 1798600667.9688487,
+        "ts": 1798773589.746481,
         "type": "KeyError",
         "message": "'zip'",
         "request": {
@@ -149,10 +153,12 @@
             "func": "zone",
             "code": "return req.ship_to[\"zip\"][:2]"
           }
-        ]
+        ],
+        "trace_id": "e012c4dab9d68ddd08142193b9441514",
+        "span_id": "271fa16b4a41bfaf"
       },
       {
-        "ts": 1798600667.9724908,
+        "ts": 1798773589.7492123,
         "type": "KeyError",
         "message": "'zip'",
         "request": {
@@ -190,7 +196,9 @@
             "func": "zone",
             "code": "return req.ship_to[\"zip\"][:2]"
           }
-        ]
+        ],
+        "trace_id": "f332bfe310ebc411d2ae383023c71bf4",
+        "span_id": "fe03b95bd6719b78"
       }
     ],
     "detection": {
@@ -217,9 +225,9 @@
   },
   "timeline": [
     {
-      "ts": 1798600668.0622838,
+      "ts": 1798773589.8407047,
       "what": "opened",
-      "anomaly": "3aeadf264d63"
+      "anomaly": "91026a4a2de7"
     }
   ],
   "fix_attempts": 0

@@ -107,6 +107,10 @@ function drawCorrelation(state, c, affected) {
   } else if (state === "correlating") {
     out.push(h("p", {}, `The evidence points to ${c.dependency}. Waiting for an incident there that explains it.`));
   }
+  if (c?.requests?.length) {
+    out.push(h("p", {}, `Calls followed into ${c.dependency}:`),
+      h("ul", {}, c.requests.map((r) => h("li", {}, r.summary, " ", h("span", { class: "id muted" }, `trace ${r.trace_id}`)))));
+  }
   if (affected.length) {
     out.push(h("p", {}, "Also failing because of this: ",
       affected.flatMap((a, i) => [i > 0 && ", ", incidentLink(a.incident_id, a.service)])));

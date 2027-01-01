@@ -5,31 +5,31 @@
   "signature": "checkout:deploy_regression:1.5.0",
   "severity": "sev1",
   "state": "open",
-  "opened_at": 1798600658.5251634,
+  "opened_at": 1798773588.7693667,
   "context": {
     "metrics": {
       "window_s": 30.0,
       "requests": 8,
       "errors": 8,
       "error_rate": 1.0,
-      "p95_ms": 2.9,
+      "p95_ms": 5.3,
       "by_path": {
         "/checkout": {
           "requests": 8,
           "errors": 8,
-          "max_ms": 2.885131000027741,
-          "p95_ms": 2.9
+          "max_ms": 5.258981999986645,
+          "p95_ms": 5.3
         }
       },
       "version": "1.5.0",
       "previous_version": "1.4.0",
-      "deployed_at": 1798600658.4007862,
+      "deployed_at": 1798773588.6124086,
       "healthy": false,
       "source": "service"
     },
     "errors": [
       {
-        "ts": 1798600658.419704,
+        "ts": 1798773588.6349857,
         "type": "RuntimeError",
         "message": "config error: PAYMENT_GATEWAY_URL is not set",
         "request": {
@@ -58,10 +58,12 @@
             "func": "checkout",
             "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
           }
-        ]
+        ],
+        "trace_id": "9659a3735ca72171dc31c937d5b48d5e",
+        "span_id": "f25240e5cfae1f28"
       },
       {
-        "ts": 1798600658.4238276,
+        "ts": 1798773588.6409695,
         "type": "RuntimeError",
         "message": "config error: PAYMENT_GATEWAY_URL is not set",
         "request": {
@@ -90,10 +92,12 @@
             "func": "checkout",
             "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
           }
-        ]
+        ],
+        "trace_id": "2cfe353caa45c09a2bf6a8143ba621a0",
+        "span_id": "af83d07eebff1376"
       },
       {
-        "ts": 1798600658.427953,
+        "ts": 1798773588.6458678,
         "type": "RuntimeError",
         "message": "config error: PAYMENT_GATEWAY_URL is not set",
         "request": {
@@ -122,10 +126,12 @@
             "func": "checkout",
             "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
           }
-        ]
+        ],
+        "trace_id": "2c72d5f4f63d13aebbcd832ff7c9f3b2",
+        "span_id": "dca0c1e03221113b"
       },
       {
-        "ts": 1798600658.4356017,
+        "ts": 1798773588.6509368,
         "type": "RuntimeError",
         "message": "config error: PAYMENT_GATEWAY_URL is not set",
         "request": {
@@ -154,10 +160,12 @@
             "func": "checkout",
             "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
           }
-        ]
+        ],
+        "trace_id": "e9ad58a4a0e21dc1176ade74a91faa14",
+        "span_id": "4c9ce214ead48813"
       },
       {
-        "ts": 1798600658.4398997,
+        "ts": 1798773588.6588187,
         "type": "RuntimeError",
         "message": "config error: PAYMENT_GATEWAY_URL is not set",
         "request": {
@@ -186,7 +194,9 @@
             "func": "checkout",
             "code": "raise RuntimeError(\"config error: PAYMENT_GATEWAY_URL is not set\")"
           }
-        ]
+        ],
+        "trace_id": "c491828f89e582d47f14e36fc48f76a0",
+        "span_id": "e9f3f7858ed04f82"
       }
     ],
     "detection": {
@@ -204,9 +214,9 @@
   },
   "timeline": [
     {
-      "ts": 1798600658.525172,
+      "ts": 1798773588.7693765,
       "what": "opened",
-      "anomaly": "2b8f1983c1bd"
+      "anomaly": "bc60aaa115bc"
     }
   ],
   "fix_attempts": 0

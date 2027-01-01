@@ -5,31 +5,31 @@
   "signature": "checkout:error_spike:ConnectionRefusedError@app/inventory_db.py:_round_trip",
   "severity": "sev1",
   "state": "open",
-  "opened_at": 1798600658.9734015,
+  "opened_at": 1798773588.805571,
   "context": {
     "metrics": {
       "window_s": 30.0,
       "requests": 12,
       "errors": 6,
       "error_rate": 0.5,
-      "p95_ms": 3.9,
+      "p95_ms": 9.5,
       "by_path": {
         "/checkout": {
           "requests": 12,
           "errors": 6,
-          "max_ms": 3.9363230000049043,
-          "p95_ms": 3.9
+          "max_ms": 9.46496700004218,
+          "p95_ms": 9.5
         }
       },
       "version": "1.4.0",
       "previous_version": null,
-      "deployed_at": 1798600658.7789893,
+      "deployed_at": 1798773588.5350008,
       "healthy": true,
       "source": "service"
     },
     "errors": [
       {
-        "ts": 1798600658.8645499,
+        "ts": 1798773588.6808836,
         "type": "ConnectionRefusedError",
         "message": "connect to inventory-db:5432 refused",
         "request": {
@@ -76,10 +76,12 @@
             "func": "_round_trip",
             "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
           }
-        ]
+        ],
+        "trace_id": "d2f925158bbfefca94e0e6a0af6d299a",
+        "span_id": "dcd325cd5c0d9158"
       },
       {
-        "ts": 1798600658.8686538,
+        "ts": 1798773588.6881373,
         "type": "ConnectionRefusedError",
         "message": "connect to inventory-db:5432 refused",
         "request": {
@@ -126,10 +128,12 @@
             "func": "_round_trip",
             "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
           }
-        ]
+        ],
+        "trace_id": "7cf04f1cc84331221a7c811c8786526d",
+        "span_id": "42e092ad5732faf9"
       },
       {
-        "ts": 1798600658.8725889,
+        "ts": 1798773588.6956806,
         "type": "ConnectionRefusedError",
         "message": "connect to inventory-db:5432 refused",
         "request": {
@@ -176,10 +180,12 @@
             "func": "_round_trip",
             "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
           }
-        ]
+        ],
+        "trace_id": "6623e133f1fffd7700779d291b361283",
+        "span_id": "defa39fb382bda66"
       },
       {
-        "ts": 1798600658.8776174,
+        "ts": 1798773588.7013934,
         "type": "ConnectionRefusedError",
         "message": "connect to inventory-db:5432 refused",
         "request": {
@@ -226,10 +232,12 @@
             "func": "_round_trip",
             "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
           }
-        ]
+        ],
+        "trace_id": "7530d6bae192030a8a1121948c5730ed",
+        "span_id": "6eb26e2197e53f09"
       },
       {
-        "ts": 1798600658.881818,
+        "ts": 1798773588.7048805,
         "type": "ConnectionRefusedError",
         "message": "connect to inventory-db:5432 refused",
         "request": {
@@ -276,7 +284,9 @@
             "func": "_round_trip",
             "code": "raise ConnectionRefusedError(\"connect to inventory-db:5432 refused\")"
           }
-        ]
+        ],
+        "trace_id": "19852e0efdd7a74397f37df2298ff6b0",
+        "span_id": "2fa2694c25eaeccb"
       }
     ],
     "detection": {
@@ -303,9 +313,9 @@
   },
   "timeline": [
     {
-      "ts": 1798600658.9734101,
+      "ts": 1798773588.8055825,
       "what": "opened",
-      "anomaly": "5cbdd4b9e93b"
+      "anomaly": "04a03b36ffd9"
     }
   ],
   "fix_attempts": 0

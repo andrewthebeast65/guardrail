@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from ..correlation import explains
+from ..correlation import explains, first_request
 from ..events import Event, Topics
 from ..incidents import CLOSED, Incident
 from .base import Agent
@@ -61,6 +61,10 @@ class TriageAgent(Agent):
             inc = self.ctx.incidents.add(Incident(service=p["service"], kind=p["kind"], signature=sig, state=state,
                                                   severity=severity(p), context=context))
             self.ctx.incidents.note(inc.id, "opened", anomaly=event.event_id)
+        dep = (p.get("blame") or {}).get("dependency")
+        if dep and self.ctx.monitors(dep) and dep != p["service"] and dep not in self.ctx.dependencies.get(p["service"], ()):
+            self.ctx.incidents.note(inc.id, "evidence blames a service that is missing from depends_on",
+                                    dependency=dep, request=first_request(p["blame"]))
         if not held:  # else the correlation agent takes it from here
             await self.emit(Topics.INCIDENT_OPENED, inc.id, inc.model_dump(), event)
 

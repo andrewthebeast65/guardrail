@@ -5,31 +5,31 @@
   "signature": "checkout:error_spike:AttributeError@app/inventory.py:titles",
   "severity": "sev2",
   "state": "open",
-  "opened_at": 1798600659.4056578,
+  "opened_at": 1798773588.8524413,
   "context": {
     "metrics": {
       "window_s": 30.0,
       "requests": 10,
       "errors": 4,
       "error_rate": 0.4,
-      "p95_ms": 3.5,
+      "p95_ms": 12.6,
       "by_path": {
         "/checkout": {
           "requests": 10,
           "errors": 4,
-          "max_ms": 3.458078999983627,
-          "p95_ms": 3.5
+          "max_ms": 12.597339000024022,
+          "p95_ms": 12.6
         }
       },
       "version": "1.4.0",
       "previous_version": null,
-      "deployed_at": 1798600659.2308402,
+      "deployed_at": 1798773588.599718,
       "healthy": true,
       "source": "service"
     },
     "errors": [
       {
-        "ts": 1798600659.3092995,
+        "ts": 1798773588.7534733,
         "type": "AttributeError",
         "message": "'NoneType' object has no attribute 'strip'",
         "request": {
@@ -64,10 +64,12 @@
             "func": "titles",
             "code": "out.append(title.strip())"
           }
-        ]
+        ],
+        "trace_id": "1dabb6d422a8f50485566f2f04193724",
+        "span_id": "7e2c9f50c07e2b07"
       },
       {
-        "ts": 1798600659.313137,
+        "ts": 1798773588.7568994,
         "type": "AttributeError",
         "message": "'NoneType' object has no attribute 'strip'",
         "request": {
@@ -102,10 +104,12 @@
             "func": "titles",
             "code": "out.append(title.strip())"
           }
-        ]
+        ],
+        "trace_id": "b820c7247e7c81c798495db8a428c238",
+        "span_id": "b1456daaef511585"
       },
       {
-        "ts": 1798600659.3170393,
+        "ts": 1798773588.758969,
         "type": "AttributeError",
         "message": "'NoneType' object has no attribute 'strip'",
         "request": {
@@ -140,10 +144,12 @@
             "func": "titles",
             "code": "out.append(title.strip())"
           }
-        ]
+        ],
+        "trace_id": "c1207095438e248e90da1d56de49b2c6",
+        "span_id": "111eda8cb6dc1b21"
       },
       {
-        "ts": 1798600659.3209796,
+        "ts": 1798773588.7609942,
         "type": "AttributeError",
         "message": "'NoneType' object has no attribute 'strip'",
         "request": {
@@ -178,7 +184,9 @@
             "func": "titles",
             "code": "out.append(title.strip())"
           }
-        ]
+        ],
+        "trace_id": "83c23377d3f7083c443ef212138bd5f1",
+        "span_id": "6a040dcbd2e47069"
       }
     ],
     "detection": {
@@ -205,9 +213,9 @@
   },
   "timeline": [
     {
-      "ts": 1798600659.405664,
+      "ts": 1798773588.8524506,
       "what": "opened",
-      "anomaly": "d9f2eae73cc8"
+      "anomaly": "b5c90d3f828c"
     }
   ],
   "fix_attempts": 0

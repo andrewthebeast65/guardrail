@@ -18,6 +18,7 @@ def checkout(monkeypatch):
     """A fake checkout on localhost. Set `answer` to (status, body) and `delay_s` to slow it down."""
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
+            fake.traceparents.append(self.headers["traceparent"])
             fake.requests.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
             time.sleep(fake.delay_s)
             status, body = fake.answer
@@ -32,7 +33,7 @@ def checkout(monkeypatch):
             pass
 
     fake = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    fake.answer, fake.delay_s, fake.requests = (200, {"total_cents": 1402}), 0, []
+    fake.answer, fake.delay_s, fake.requests, fake.traceparents = (200, {"total_cents": 1402}), 0, [], []
     threading.Thread(target=fake.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     monkeypatch.setattr(checkout_client, "URL", f"http://127.0.0.1:{fake.server_port}")
     yield fake
@@ -59,6 +60,19 @@ def test_order_is_priced_here_and_charged_by_checkout(client, checkout):
     [span] = trace["spans"]
     assert span["attributes"]["peer.service"] == "checkout"
     assert span["attributes"]["app.caller.file"] == "app/main.py"
+
+
+def test_checkout_continues_our_trace_and_we_continue_our_callers(client, checkout):
+    trace_id = "ab" * 16
+    checkout.answer = (500, {})
+    client.post("/orders", json={"lines": [{"sku": "mug", "qty": 1}]},
+                headers={"traceparent": f"00-{trace_id}-{'cd' * 8}-01"})
+    [trace] = client.get("/internal/traces", params={"trace_id": trace_id}).json()
+    [span] = trace["spans"]
+    assert (trace["parent_id"], span["error"]) == ("cd" * 8, True)
+    assert checkout.traceparents == [f"00-{trace_id}-{span['id']}-01"]
+    [err] = client.get("/internal/errors").json()
+    assert (err["trace_id"], err["span_id"]) == (trace_id, trace["span_id"])
 
 
 def test_unknown_sku_never_reaches_checkout(client, checkout):

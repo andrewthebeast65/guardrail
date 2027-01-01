@@ -5,31 +5,31 @@
   "signature": "checkout:error_spike:ZeroDivisionError@app/pricing.py:split",
   "severity": "sev2",
   "state": "open",
-  "opened_at": 1798600669.306918,
+  "opened_at": 1798773590.403464,
   "context": {
     "metrics": {
       "window_s": 30.0,
       "requests": 10,
       "errors": 4,
       "error_rate": 0.4,
-      "p95_ms": 2.9,
+      "p95_ms": 5.7,
       "by_path": {
         "/checkout": {
           "requests": 10,
           "errors": 4,
-          "max_ms": 2.9338169999846286,
-          "p95_ms": 2.9
+          "max_ms": 5.732035000050928,
+          "p95_ms": 5.7
         }
       },
       "version": "1.4.0",
       "previous_version": null,
-      "deployed_at": 1798600669.1454322,
+      "deployed_at": 1798773590.2359939,
       "healthy": true,
       "source": "service"
     },
     "errors": [
       {
-        "ts": 1798600669.2172067,
+        "ts": 1798773590.311328,
         "type": "ZeroDivisionError",
         "message": "integer division or modulo by zero",
         "request": {
@@ -65,10 +65,12 @@
             "func": "split",
             "code": "return amount // req.split_ways"
           }
-        ]
+        ],
+        "trace_id": "638ed84b98ebff3fa17d11de0eb3e3e1",
+        "span_id": "2edc78e645f4d99c"
       },
       {
-        "ts": 1798600669.2209208,
+        "ts": 1798773590.3147972,
         "type": "ZeroDivisionError",
         "message": "integer division or modulo by zero",
         "request": {
@@ -104,10 +106,12 @@
             "func": "split",
             "code": "return amount // req.split_ways"
           }
-        ]
+        ],
+        "trace_id": "ddd4c5f029ec0355d08b95c82f080c60",
+        "span_id": "123bba69e43ad716"
       },
       {
-        "ts": 1798600669.2247496,
+        "ts": 1798773590.3174496,
         "type": "ZeroDivisionError",
         "message": "integer division or modulo by zero",
         "request": {
@@ -143,10 +147,12 @@
             "func": "split",
             "code": "return amount // req.split_ways"
           }
-        ]
+        ],
+        "trace_id": "02de9ab5dac99aba104d2e64bf04b2dd",
+        "span_id": "b3f374997174d99e"
       },
       {
-        "ts": 1798600669.2283285,
+        "ts": 1798773590.3203354,
         "type": "ZeroDivisionError",
         "message": "integer division or modulo by zero",
         "request": {
@@ -182,7 +188,9 @@
             "func": "split",
             "code": "return amount // req.split_ways"
           }
-        ]
+        ],
+        "trace_id": "4817bbd28de400e5a4007c009daf63d3",
+        "span_id": "cafa42107344df7c"
       }
     ],
     "detection": {
@@ -209,9 +217,9 @@
   },
   "timeline": [
     {
-      "ts": 1798600669.306925,
+      "ts": 1798773590.4034708,
       "what": "opened",
-      "anomaly": "988574e93fcf"
+      "anomaly": "cd8520157605"
     }
   ],
   "fix_attempts": 0

@@ -48,6 +48,13 @@ def blame(kind: str, errors: list[dict[str, Any]], spans: dict[str, Any] | None)
     return None
 
 
+def first_request(blamed: dict[str, Any] | None) -> str | None:
+    """In words, the request in the blamed service behind the failure, if one was found or looked for."""
+    requests = (blamed or {}).get("requests") or []
+    best = next((r for r in requests if r["request"]), requests[0] if requests else None)
+    return best["summary"] if best else None
+
+
 def explains(root: Incident, blamed: dict[str, Any], now: float, active_s: float) -> bool:
     """Whether `root` accounts for a failure blamed on its service: open, still happening, right kind."""
     if root.service != blamed["dependency"] or root.state in CLOSED:

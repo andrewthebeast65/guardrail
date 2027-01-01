@@ -5,7 +5,7 @@ import urllib.error
 import urllib.request
 
 from .errors import DependencyError, InvalidInput
-from .tracing import client_span
+from .tracing import client_span, trace_headers
 
 SERVICE = "checkout"
 URL = os.environ.get("CHECKOUT_URL", "http://127.0.0.1:8099")
@@ -19,6 +19,8 @@ def checkout(items: list[dict], coupon: str | None) -> dict:
                                      data=json.dumps({"items": items, "coupon": coupon}).encode(),
                                      headers={"content-type": "application/json"})
     with client_span("checkout POST /checkout", **{"peer.service": SERVICE}):
+        for name, value in trace_headers().items():
+            request.add_header(name, value)
         try:
             with _opener.open(request, timeout=TIMEOUT_S) as response:
                 return json.loads(response.read())

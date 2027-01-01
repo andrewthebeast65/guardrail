@@ -5,39 +5,39 @@
   "signature": "checkout:latency_spike",
   "severity": "sev3",
   "state": "open",
-  "opened_at": 1798600662.7123525,
+  "opened_at": 1798773591.747064,
   "context": {
     "metrics": {
       "window_s": 30.0,
       "requests": 6,
       "errors": 0,
       "error_rate": 0.0,
-      "p95_ms": 483.5,
+      "p95_ms": 488.6,
       "by_path": {
         "/checkout": {
           "requests": 6,
           "errors": 0,
-          "max_ms": 483.5112839999738,
-          "p95_ms": 483.5
+          "max_ms": 488.61616400000685,
+          "p95_ms": 488.6
         }
       },
       "version": "1.4.0",
       "previous_version": null,
-      "deployed_at": 1798600659.658273,
+      "deployed_at": 1798773588.6621914,
       "healthy": true,
       "source": "service"
     },
     "errors": [],
     "detection": {
       "signal": "p95_ms",
-      "value": 483.5,
+      "value": 488.6,
       "reasons": [
         "ceiling"
       ],
       "ceiling": 400.0,
       "baseline": {
         "signal": "p95_ms",
-        "value": 483.5,
+        "value": 488.6,
         "ready": false,
         "anomalous": false,
         "baseline": null,
@@ -51,13 +51,13 @@
     "spans": {
       "path": "/checkout",
       "traces": 6,
-      "avg_ms": 482.9,
+      "avg_ms": 483.6,
       "operations": [
         {
           "name": "inventory.reserve",
           "calls_per_request": 4.0,
-          "avg_ms": 120.2,
-          "share": 0.996
+          "avg_ms": 120.3,
+          "share": 0.995
         }
       ],
       "n_plus_one": {
@@ -68,8 +68,8 @@
         "client_file": "app/inventory_db.py",
         "client_function": "reserve",
         "calls_per_request": 4.0,
-        "avg_ms": 120.2,
-        "share": 0.996,
+        "avg_ms": 120.3,
+        "share": 0.995,
         "example": {
           "request": {
             "method": "POST",
@@ -107,9 +107,9 @@
   },
   "timeline": [
     {
-      "ts": 1798600662.7123601,
+      "ts": 1798773591.7470727,
       "what": "opened",
-      "anomaly": "6123e353cdb7"
+      "anomaly": "ec95c437a28d"
     }
   ],
   "fix_attempts": 0

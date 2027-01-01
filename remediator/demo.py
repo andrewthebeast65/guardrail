@@ -202,6 +202,7 @@ async def main(args) -> None:
     inc2 = await wait_for(platform, lambda i: i.kind == "deploy_regression")
     front = await wait_for(platform, lambda i: i.service == "storefront" and i.state in ("linked", "escalated"))
     say(f"storefront {front.id} -> {front.state}: {json.dumps(front.timeline[-1], default=str)}")
+    followed = [r["request"] for r in (front.context.get("correlation") or {}).get("requests", []) if r["request"]]
     await approve_when_requested(platform, inc2.id, args.auto_approve, args.control_port)
     inc2 = await wait_for(platform, lambda i: i.id == inc2.id and i.state in ("canary", "escalated"),
                           timeout=args.approval_timeout)
@@ -245,6 +246,8 @@ async def main(args) -> None:
                  ((inc, "pr_opened"), (inc2, "mitigated"), (inc3, "pr_opened"), (front, "resolved")) if i.state != want]
         if len(found := platform.ctx.incidents.all()) != 4:
             wrong.append(f"{len(found)} incidents, expected 4")
+        if not any(r["status"] == 500 and (r.get("error") or {}).get("type") == "RuntimeError" for r in followed):
+            wrong.append(f"the failed orders were not traced to checkout's error: {followed}")
         if wrong:
             sys.exit("demo failed: " + "; ".join(wrong))
 

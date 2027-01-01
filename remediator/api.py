@@ -117,6 +117,14 @@ def create_app(platform: Platform, control_url: str | None = None) -> FastAPI:
         except KeyError:
             raise HTTPException(404, f"no incident {incident_id}")
 
+    @app.get("/dependencies")
+    async def dependencies():
+        """Per service: the calls seen in its traces, compared with its `depends_on`."""
+        async def read():
+            return [ctx.calls.report(t.service.name, ctx.dependencies.get(t.service.name, frozenset()), ctx.monitors)
+                    for t in ctx.targets()]
+        return await platform.call(read)
+
     @app.get("/approvals")
     async def approvals():
         async def read():

@@ -58,8 +58,12 @@ build(checkout, "path/to/checkout",
 Each has its own baselines, source repository and sandbox; they share one policy and its rate limits. When
 a service fails, its incident is linked to a dependency's only if the captured errors or traces blame that
 dependency and it has a current incident that explains the failure. Two services failing at the same time
-is not enough. Without such an incident, the caller is diagnosed on its own after a short wait
+is not enough. The services pass on W3C trace context (`traceparent`), so the linked incident also names the
+exact requests in the dependency that failed or were slow, with their exceptions. Without such an incident, the caller is diagnosed on its own after a short wait
 (`correlation` in `policy.yaml`).
+
+`depends_on` is checked against the calls seen in traces. `curl localhost:8100/dependencies` lists, per
+service, the calls that are missing from it (`undeclared`) and the declared ones never seen (`not_seen`).
 
 ### Deciding by hand
 
@@ -139,7 +143,7 @@ policy.yaml          guardrails
 evals/               recorded incidents with expected diagnoses, for scoring a reasoner
 deploy/              Prometheus scrape config for docker compose
 docs/                architecture and roadmap
-tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, canary analysis, cross-service correlation, reasoner evals, control plane, and end-to-end pipeline tests
+tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, canary analysis, cross-service correlation and trace context, reasoner evals, control plane, and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

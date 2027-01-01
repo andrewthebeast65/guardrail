@@ -5,14 +5,14 @@ which is what the platform has to work out.
 """
 import time
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from . import catalog, checkout_client, state
 from .errors import DependencyError, InvalidInput
 from .telemetry import TELEMETRY
-from .tracing import TRACES, finish_request, request_span
+from .tracing import TRACES, finish_request, request_span, span_ids
 
 app = FastAPI(title="storefront-service")
 UNMETERED = ("/internal", "/metrics")  # control and scrape traffic is not service traffic
@@ -32,12 +32,12 @@ async def telemetry_middleware(request: Request, call_next):
             body = await request.json()
         except Exception:
             body = None
-    with request_span(request.method, request.url.path, request.url.query, body) as span:
+    with request_span(request.method, request.url.path, request.url.query, body, request.headers) as span:
         try:
             response = await call_next(request)
             status = response.status_code
         except Exception as exc:  # captured with its trace, then 502 or 500
-            TELEMETRY.record_error(exc, request.method, request.url.path, body)
+            TELEMETRY.record_error(exc, request.method, request.url.path, body, span_ids(span))
             status, error = (502, "bad_gateway") if isinstance(exc, DependencyError) else (500, "internal_error")
             response = JSONResponse({"error": error}, status_code=status)
         route = request.scope.get("route")
@@ -91,6 +91,7 @@ def errors(since: float = 0.0):
 
 
 @app.get("/internal/traces")
-def traces(since: float = 0.0, path: str | None = None, limit: int = 20):
-    """Recent request traces, slowest first."""
-    return TRACES.slowest(since, path, limit)
+def traces(since: float = 0.0, path: str | None = None, limit: int = 20,
+           trace_id: list[str] | None = Query(None)):
+    """Recent request traces, slowest first. Repeat `trace_id` to look up several."""
+    return TRACES.slowest(since, path, limit, trace_id)

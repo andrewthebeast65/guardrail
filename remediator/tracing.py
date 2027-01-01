@@ -5,9 +5,13 @@ and the N+1 pattern if there is one, meaning a dependency called over and over, 
 the other, from the same line under the same parent span. The summary, not the traces, is what
 the reasoner sees.
 
-Traces are dicts as served by the service's `/internal/traces`: `path`, `status`, `duration_ms`,
-`request` (or None) and `spans`, each with `id`, `parent` (None when directly under the request),
-`name`, `start_ms`, `duration_ms` and OpenTelemetry `attributes`.
+`calls_to` and `follow` join the two halves of a call between services: the client span in the caller
+and the request that it became in the service it called.
+
+Traces are dicts as served by the service's `/internal/traces`: `trace_id`, `span_id`, `parent_id` (the
+caller's client span, or None), `method`, `path`, `status`, `duration_ms`, `request` (or None) and
+`spans`, each with `id`, `parent` (None when directly under the request), `name`, `start_ms`,
+`duration_ms`, `error` and OpenTelemetry `attributes`.
 """
 from __future__ import annotations
 
@@ -18,6 +22,7 @@ MIN_REPEATS = 3            # calls from one place under one parent before it cou
 MIN_SHARE = 0.5            # of request time an N+1 must account for to be named as the cause
 SEQUENTIAL = 0.9           # calls whose union covers less of their sum than this ran in parallel
 MAX_OPERATIONS = 5
+MAX_MESSAGE = 200           # characters of an error message quoted in a summary
 
 
 def slowest_path(by_path: dict[str, dict[str, Any]]) -> tuple[str, str] | None:
@@ -119,3 +124,51 @@ def analyze(traces: list[dict[str, Any]], path: str | None = None) -> dict[str, 
         return None
     return {"path": path, "traces": len(traces), "avg_ms": round(total_ms / len(traces), 1),
             "operations": _operations(traces, total_ms), "n_plus_one": _n_plus_one(traces, total_ms)}
+
+
+def calls_to(service: str, traces: list[dict[str, Any]], failed: bool) -> list[dict[str, Any]]:
+    """The call to `service` that matters in each request: the last one that failed, or the slowest one.
+    Requests without such a call are left out."""
+    out = []
+    for t in traces:
+        calls = [s for s in t["spans"] if s["attributes"].get("peer.service") == service
+                 and (s.get("error") or not failed)]
+        if calls:
+            s = max(calls, key=lambda s: s["start_ms"] if failed else s["duration_ms"])
+            out.append({"trace_id": t["trace_id"], "span_id": s["id"], "path": t["path"],
+                        "duration_ms": s["duration_ms"]})
+    return out
+
+
+def follow(service: str, calls: list[dict[str, Any]], traces: list[dict[str, Any]],
+           errors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """For each call, the request that it became in `service`, given that service's traces and captured errors.
+
+    Matched on the caller's span id, which the caller generated, and not on the trace id alone: that one
+    can come from a client, who may send the same one with every request.
+    """
+    requests = {(t["trace_id"], t["parent_id"]): t for t in traces if t.get("parent_id")}
+    raised = {(e["trace_id"], e["span_id"]): e for e in errors if e.get("trace_id")}
+    out = []
+    for call in calls:
+        found = None
+        if t := requests.get((call["trace_id"], call["span_id"])):
+            found = {k: t[k] for k in ("span_id", "method", "path", "status", "duration_ms")}
+            if e := raised.get((t["trace_id"], t["span_id"])):
+                frame = (e.get("frames") or [{}])[-1]
+                found["error"] = {"type": e["type"], "message": e["message"][:MAX_MESSAGE],
+                                  "file": frame.get("file"), "line": frame.get("line")}
+        out.append({"trace_id": call["trace_id"], "path": call["path"], "call_ms": call["duration_ms"],
+                    "request": found, "summary": _describe_call(service, call, found)})
+    return out
+
+
+def _describe_call(service: str, call: dict[str, Any], found: dict[str, Any] | None) -> str:
+    waited = f"{call['path']} waited {call['duration_ms']:.0f} ms"
+    if found is None:  # never arrived, still running, or no longer kept
+        return f"{waited} for a call with no finished request in {service}'s traces"
+    text = (f"{waited} for {service} {found['method']} {found['path']}, which answered {found['status']} "
+            f"in {found['duration_ms']:.0f} ms")
+    if e := found.get("error"):
+        text += f" ({e['type']}: {e['message']}" + (f", at {e['file']}:{e['line']})" if e["file"] else ")")
+    return text

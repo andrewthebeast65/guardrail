@@ -8,6 +8,7 @@ from typing import Any
 
 from ..approvals import ApprovalService
 from ..bus import EventBus
+from ..dependencies import ObservedCalls
 from ..events import Event, Topics
 from ..incidents import IncidentStore
 from ..policy import PolicyEngine
@@ -45,6 +46,7 @@ class Context:
     # `service` to `github_repo` above are the primary service. The other monitored ones, by name:
     peers: dict[str, Target] = field(default_factory=dict)
     dependencies: dict[str, frozenset[str]] = field(default_factory=dict)  # service -> services it calls
+    calls: ObservedCalls = field(default_factory=ObservedCalls)  # the same, as seen in traces
 
     def target(self, service: str) -> Target:
         """The service to act on. Raises rather than fall back to the primary one: an incident must
