@@ -70,6 +70,12 @@ class Platform:
         # Shielded: a client that hangs up must not cancel a decision between saving and publishing.
         return await asyncio.shield(asyncio.wrap_future(asyncio.run_coroutine_threadsafe(run(), loop)))
 
+    def problem(self) -> str | None:
+        """Why this process can no longer do its job and needs a restart, or None."""
+        if self._loop is None:
+            return "not running"
+        return self.ctx.bus.failure()
+
     async def start(self, poll: bool = True, resume: bool | None = None) -> None:
         """Start consuming. With `resume` (default: policy `recovery.resume_on_start`), incidents a
         previous run left mid-pipeline are re-driven or escalated; see `recovery.py`.

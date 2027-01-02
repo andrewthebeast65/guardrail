@@ -1,0 +1,16 @@
+{{- $name := include "guardrail.fullname" . -}}
+Guardrail is starting. Open the control plane (incidents, diffs, Approve and Deny):
+
+  kubectl -n {{ .Release.Namespace }} port-forward {{ $name }}-0 8100
+  http://localhost:8100
+
+Whoever may port-forward to this pod may approve. The control plane is not reachable from the cluster{{ if .Values.authProxy.container }},
+except through your proxy at http://{{ $name }}.{{ .Release.Namespace }}{{ end }}.
+{{- if .Values.demo.enabled }}
+
+Break the demo: a coupon that checkout does not know.
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ $name }}-checkout 8080
+  for i in $(seq 20); do curl -s localhost:8080/checkout -H 'content-type: application/json' \
+    -d '{"items": [{"sku": "mug", "price_cents": 1999, "qty": 1}], "coupon": "WINTER25"}'; done
+{{- end }}

@@ -25,6 +25,7 @@ class EventBus(ABC):
         self.audit = audit or AuditLog()
         self._subs: list[tuple[str, str, Handler]] = []
         self._observers: set[tuple[str, str]] = set()
+        self._tasks: list[asyncio.Task] = []  # the running consumers
 
     def subscribe(self, topic: str, group: str, handler: Handler, observer: bool = False) -> None:
         """`observer` marks a subscriber that only watches (e.g. the notifier). Events it has not
@@ -56,6 +57,14 @@ class EventBus(ABC):
         """
         return set()
 
+    def failure(self) -> str | None:
+        """Why events are no longer consumed, or None. Handler errors do not end a consumer; losing
+        Redis does, and then only a restart resumes its work."""
+        for t in self._tasks:
+            if t.done() and not t.cancelled():
+                return f"a bus consumer stopped: {t.exception()!r}"
+        return None
+
     @abstractmethod
     async def _publish(self, event: Event) -> None: ...
 
@@ -70,7 +79,6 @@ class InMemoryBus(EventBus):
     def __init__(self, audit: AuditLog | None = None):
         super().__init__(audit)
         self._queues: dict[tuple[str, str], asyncio.Queue] = {}
-        self._tasks: list[asyncio.Task] = []
 
     def subscribe(self, topic: str, group: str, handler: Handler, observer: bool = False) -> None:
         super().subscribe(topic, group, handler, observer)
@@ -150,7 +158,6 @@ class RedisStreamsBus(EventBus):
         self.claim_interval_s = claim_interval_s
         self.max_deliveries = max_deliveries
         self._block_ms = block_ms
-        self._tasks: list[asyncio.Task] = []
 
     def _stream(self, topic: str) -> str:
         return f"{self._prefix}:{topic}"

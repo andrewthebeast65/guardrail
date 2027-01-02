@@ -30,5 +30,8 @@ Each item is a self-contained increment: code, tests, and docs together. Checked
 - [ ] Run the eval set against Claude, publish the scores next to the rules engine's, and add the cases it gets wrong
 - [x] Second demo service and cross-service correlation (dependency graph)
 - [x] Follow correlation across services with trace context (`traceparent`), so a caller's slow or failed request names the exact request in the dependency, and check `depends_on` against the calls seen in traces
-- [ ] Kubernetes deployment (Helm chart) for the platform and demo service
+- [x] Kubernetes deployment (Helm chart) for the platform and demo service, with a long-running server entry point (`python -m remediator.serve`)
+- [ ] Kubernetes sandbox runner: one locked-down Job per test run (no network, no credentials), so that the Claude reasoner can run in a cluster
+- [ ] Refresh a service's clone while the platform runs, so that diagnosis reads the source of the release that is deployed
+- [ ] Publish the platform and demo images from CI and point the chart at them
 - [ ] Load generator scenarios and a recorded demo GIF for the README

@@ -93,6 +93,15 @@ def create_app(platform: Platform, control_url: str | None = None) -> FastAPI:
     # The app may be served from another thread than the platform's. Everything that touches platform
     # state runs on the platform's own event loop, through `platform.call`.
 
+    @app.get("/healthz")
+    async def healthz():
+        """For a liveness probe: 503 when only a restart helps, e.g. after the bus lost Redis."""
+        async def read():
+            return platform.problem()
+        problem = await platform.call(read)
+        return JSONResponse({"status": "failing" if problem else "ok", "problem": problem},
+                            status_code=503 if problem else 200)
+
     @app.get("/incidents")
     async def incidents():
         async def read():

@@ -1,0 +1,112 @@
+{{- $name := include "guardrail.fullname" . -}}
+# A StatefulSet, because two platforms must never run on the same state: it never starts a second pod
+# while the first may still be alive. Its stable pod name is also the bus consumer name, which is how
+# a restarted platform finds the events it had not finished.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "guardrail.selector" . | nindent 4 }} {{- include "guardrail.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  serviceName: {{ $name }}
+  selector:
+    matchLabels: {{- include "guardrail.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "guardrail.selector" . | nindent 8 }} {{- include "guardrail.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ printf "%s\n%s" (include "guardrail.config" .) (include "guardrail.policy" .) | sha256sum }}
+        {{- with .Values.podAnnotations }}{{- toYaml . | nindent 8 }}{{- end }}
+    spec:
+      automountServiceAccountToken: false   # the platform does not talk to the Kubernetes API
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.redis.sidecar }}
+      initContainers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          restartPolicy: Always             # a sidecar: starts before the platform and stops after it
+          command: [redis-server, --bind, 127.0.0.1, --port, "6379", --appendonly, "yes", --dir, /data]
+          startupProbe:
+            exec: { command: [sh, -c, "redis-cli -h 127.0.0.1 ping | grep -q PONG"] }
+            periodSeconds: 1
+            failureThreshold: 60
+          securityContext: {{- include "guardrail.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data, subPath: redis }
+      {{- end }}
+      containers:
+        - name: platform
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            {{- if .Values.redis.sidecar }}
+            - { name: REMEDIATOR_REDIS_URL, value: "redis://127.0.0.1:6379/0" }
+            {{- end }}
+            - { name: HOME, value: /tmp }
+          {{- with .Values.existingSecret }}
+          envFrom:
+            - secretRef: { name: {{ . }} }
+          {{- end }}
+          # Probes run in the pod, because nothing outside it can reach the control plane.
+          startupProbe:                     # the first start clones the services' source
+            exec: &health
+              command:
+                - python
+                - -c
+                - import urllib.request as u; u.build_opener(u.ProxyHandler({})).open("http://127.0.0.1:8100/healthz", timeout=4)
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 100
+          livenessProbe:
+            exec: *health
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext: {{- include "guardrail.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/guardrail, readOnly: true }
+            - { name: data, mountPath: /data, subPath: platform }
+            - { name: tmp, mountPath: /tmp }
+        {{- with .Values.authProxy.container }}
+        - {{- toYaml . | nindent 10 }}
+        {{- end }}
+      volumes:
+        - name: config
+          configMap: { name: {{ $name }} }
+        - name: tmp
+          emptyDir: {}
+        {{- if not .Values.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if .Values.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources: { requests: { storage: {{ .Values.persistence.size }} } }
+  {{- end }}

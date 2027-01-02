@@ -1,0 +1,13 @@
+# Both demo services. The working directory picks the one to run: /srv/demo_service (checkout, the
+# default) or /srv/storefront_service, which links to files in the other one.
+ARG BASE=python:3.12-slim
+FROM ${BASE}
+RUN pip install --no-cache-dir "fastapi>=0.110" "uvicorn>=0.29" "pydantic>=2.6" "opentelemetry-sdk>=1.25"
+COPY demo_service /srv/demo_service
+COPY storefront_service /srv/storefront_service
+RUN useradd --uid 10001 demo
+USER 10001:10001
+WORKDIR /srv/demo_service
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+EXPOSE 8080
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]

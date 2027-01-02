@@ -65,6 +65,58 @@ exact requests in the dependency that failed or were slow, with their exceptions
 `depends_on` is checked against the calls seen in traces. `curl localhost:8100/dependencies` lists, per
 service, the calls that are missing from it (`undeclared`) and the declared ones never seen (`not_seen`).
 
+### Running it for real
+
+The demo is a script. To watch services that are already running, describe them in a config file:
+
+```yaml
+# guardrail.yaml
+policy: policy.yaml
+services:
+  - name: checkout
+    url: http://checkout.shop:8080
+    git: { url: https://github.com/acme/checkout.git, branch: main }   # cloned on start; or `path:`
+    github_repo: acme/checkout      # with GITHUB_TOKEN set, fixes become draft pull requests
+  - name: storefront
+    url: http://storefront.shop:8080
+    path: /srv/src/storefront       # a working copy that you maintain
+    depends_on: [checkout]
+```
+
+```bash
+REMEDIATOR_REDIS_URL=redis://localhost:6379/0 python -m remediator.serve --config guardrail.yaml
+```
+
+The services need the endpoints that the demo services have (`/internal/errors`, `/internal/traces` and, unless
+`prometheus_url` is set, `/internal/metrics`; rollbacks call `/internal/rollback`). Nothing is approved
+automatically in this mode, and a misspelled setting or a missing policy file stops it from starting.
+With Claude as the reasoner it also insists on `sandbox: docker`: the local sandbox shares the machine with the
+control plane, so a test written by a model could approve its own pull request. All settings are in
+`remediator/serve.py`.
+
+### Kubernetes
+
+`deploy/helm/guardrail` installs the platform and, for trying it out, both demo services. No images are
+published yet, so build them first. On [kind](https://kind.sigs.k8s.io):
+
+```bash
+docker build -t guardrail:0.1.0 . && docker build -f Dockerfile.demo -t guardrail-demo:0.1.0 .
+kind create cluster --name guardrail
+kind load docker-image --name guardrail guardrail:0.1.0 guardrail-demo:0.1.0
+helm install guardrail deploy/helm/guardrail -n guardrail --create-namespace --set demo.enabled=true
+kubectl -n guardrail port-forward guardrail-0 8100      # then open http://localhost:8100
+```
+
+List your own services under `config.services` and change guardrails under `policy` (merged over
+`policy.yaml`); tokens come from a Secret named in `existingSecret`. Inside the cluster nothing can connect to
+the control plane or to the platform's Redis, so whoever may port-forward to the pod may approve. To give
+approvers a URL, add an authenticating proxy to the pod with `authProxy`. Tests run in the platform's own pod
+(the local sandbox), so the chart uses the rules engine by default, and the image has to contain your services'
+test dependencies.
+
+`python deploy/kind/smoke.py` checks all of this on a kind cluster, from a failing request to the committed
+fix, including the loss of the pod while an approval is pending. CI runs it on every push.
+
 ### Deciding by hand
 
 Run without `--auto-approve` to decide by hand. Open <http://localhost:8100> for the web UI: the
@@ -87,7 +139,7 @@ curl -X POST localhost:8100/approvals/<id>/decision \
 | `--sandbox docker` | Run tests in a locked-down container: no network, read-only root, no capabilities, your uid, CPU/memory/pid limits. Build the image first with `docker compose build sandbox-image`; the platform refuses to start without it. CI runs the isolation tests and the full demo in this mode. |
 | `--control-url https://guardrail.example` | Address of the control plane as approvers reach it, used in notifications. Requests for any host other than this one and localhost are refused. Default `http://localhost:<control-port>`. |
 
-Set `GITHUB_TOKEN` and pass a `github_repo` to `build()` to open real draft PRs; otherwise PRs are
+Set `GITHUB_TOKEN` and give the service a `github_repo` to open real draft PRs; otherwise PRs are
 written to `.remediator/prs/` in the target repo.
 
 ### Notifications
@@ -141,9 +193,10 @@ demo_service/        the monitored checkout service and its own test suite
 storefront_service/  a second monitored service, which calls checkout (telemetry.py and tracing.py are symlinks to checkout's)
 policy.yaml          guardrails
 evals/               recorded incidents with expected diagnoses, for scoring a reasoner
-deploy/              Prometheus scrape config for docker compose
+deploy/              Helm chart, kind smoke test, and the Prometheus scrape config for docker compose
+Dockerfile*          images: the platform, the demo services (.demo) and the Docker sandbox (.sandbox)
 docs/                architecture and roadmap
-tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, canary analysis, cross-service correlation and trace context, reasoner evals, control plane, and end-to-end pipeline tests
+tests/               policy, bus, fix rules, state, restart recovery (in-memory and Redis), sandbox isolation (Docker), Prometheus monitoring, notifications, approval deadlines, canary analysis, cross-service correlation and trace context, reasoner evals, control plane, server config and lifecycle, Helm chart, and end-to-end pipeline tests
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and guardrails.

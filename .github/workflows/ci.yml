@@ -14,6 +14,7 @@ jobs:
       - run: sudo apt-get install -y redis-server
       - run: pip install -e ".[dev]"
       - run: pytest -q
+        env: { REMEDIATOR_REQUIRE_HELM: "1" }  # fail, do not skip, the chart tests without helm
       - run: cd demo_service && pytest -q
       - run: cd storefront_service && pytest -q
       - run: python -m remediator.evals --reasoner rules
@@ -61,3 +62,18 @@ jobs:
         run: |
           docker logs prometheus 2>&1 | tail -50
           curl -s http://localhost:9090/api/v1/targets
+
+  # The Helm chart on a real cluster: an incident from the first 500 to the committed fix.
+  kubernetes:
+    runs-on: ubuntu-latest   # has docker, helm, kind and kubectl
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # the smoke test serves this repository to the cluster
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: helm lint deploy/helm/guardrail --set demo.enabled=true
+      - run: docker build -t guardrail:0.1.0 .
+      - run: docker build -f Dockerfile.demo -t guardrail-demo:0.1.0 .
+      - run: kind create cluster --name guardrail --wait 2m
+      - run: python deploy/kind/smoke.py

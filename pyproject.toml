@@ -13,6 +13,7 @@ dev = ["pytest>=8", "anthropic>=2.0", "redis>=5"]
 
 [project.scripts]
 remediator-demo = "remediator.demo:cli"
+remediator-serve = "remediator.serve:cli"
 
 [tool.setuptools.packages.find]
 include = ["remediator*"]

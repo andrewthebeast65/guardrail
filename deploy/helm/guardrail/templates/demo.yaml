@@ -1,0 +1,60 @@
+{{- if .Values.demo.enabled }}
+{{- $name := include "guardrail.fullname" . -}}
+{{- range $svc, $dir := dict "checkout" "demo_service" "storefront" "storefront_service" }}
+{{- with $ }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-{{ $svc }}
+  labels: {{- include "guardrail.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ $svc }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: 1                     # each service keeps its telemetry and release in memory
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: &selector
+      app.kubernetes.io/name: {{ $svc }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels: *selector
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8080", prometheus.io/path: /metrics }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $svc }}
+          image: "{{ .Values.demo.image.repository }}:{{ .Values.demo.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.demo.image.pullPolicy }}
+          workingDir: /srv/{{ $dir }}
+          {{- if eq $svc "storefront" }}
+          env: [{ name: CHECKOUT_URL, value: "http://{{ $name }}-checkout:8080" }]
+          {{- end }}
+          ports: [{ name: http, containerPort: 8080 }]
+          # TCP, not /health: a bad release has to stay reachable, so that the platform can roll it back.
+          readinessProbe: { tcpSocket: { port: http }, periodSeconds: 2 }
+          securityContext: {{- include "guardrail.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.demo.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-{{ $svc }}
+  labels: {{- include "guardrail.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: {{ $svc }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports: [{ name: http, port: 8080, targetPort: http }]
+{{- end }}
+{{- end }}
+{{- end }}

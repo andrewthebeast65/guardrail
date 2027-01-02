@@ -1,0 +1,71 @@
+# No images are published yet. Build both from the repository root and push them to your registry:
+#   docker build -t <registry>/guardrail:0.1.0 . && docker build -f Dockerfile.demo -t <registry>/guardrail-demo:0.1.0 .
+image:
+  repository: guardrail
+  tag: ""                       # default: the chart's appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The platform's config file (remediator/serve.py, ServeConfig). Unknown keys stop it from starting.
+config:
+  reasoner: rules               # claude needs isolation that the sandbox in this pod does not give; see the README
+  # control_url: https://guardrail.example   # address approvers use, when an authProxy serves it
+  # prometheus_url: http://prometheus.monitoring:9090
+  services: []
+  # - name: payments
+  #   url: http://payments.shop:8080
+  #   git: { url: https://github.com/acme/payments.git, branch: main, subdir: . }
+  #   github_repo: acme/payments             # open draft pull requests here (needs GITHUB_TOKEN)
+  #   depends_on: [ledger]
+
+# Merged over the repository's policy.yaml. Lists replace the default list as a whole.
+policy: {}
+
+# Name of a Secret whose keys become environment variables: GITHUB_TOKEN, REMEDIATOR_SLACK_WEBHOOK_URL,
+# REMEDIATOR_WEBHOOK_URL, REMEDIATOR_WEBHOOK_SECRET, ANTHROPIC_API_KEY, REMEDIATOR_REDIS_URL.
+existingSecret: ""
+
+redis:
+  # A Redis in the platform's pod that only the pod can reach. Whoever can write to the platform's Redis
+  # can forge an approval. Turn it off to use your own, with REMEDIATOR_REDIS_URL in existingSecret.
+  sidecar: true
+  image: redis:7
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+# Clones of the services' source, the audit log and the Redis sidecar's data.
+persistence:
+  enabled: true
+  size: 2Gi
+  storageClass: ""              # default: the cluster's default class
+
+# The control plane has no login, so it listens on the pod's loopback interface only and nothing in
+# the cluster can reach it. Use `kubectl port-forward`, which RBAC controls, or put an authenticating
+# proxy in the pod: a container that forwards to http://127.0.0.1:8100 and keeps the Host header.
+authProxy:
+  container: {}                 # e.g. { name: oauth2-proxy, image: ..., args: [...], ports: [{ containerPort: 4180 }] }
+  port: 4180                    # the port it listens on; a Service is created for it
+
+resources:                      # includes the test suites that the sandbox runs
+  requests: { cpu: 250m, memory: 256Mi }
+  limits: { memory: 1Gi }
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# The storefront and checkout demo services, monitored by the platform. Their deploy and fault
+# endpoints are open to the whole cluster: for trying the platform out only.
+demo:
+  enabled: false
+  image:
+    repository: guardrail-demo
+    tag: ""
+    pullPolicy: IfNotPresent
+  git:                          # where the platform gets their source
+    url: https://github.com/andrewthebeast65/guardrail.git
+    branch: main
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { memory: 256Mi }

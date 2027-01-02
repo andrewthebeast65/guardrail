@@ -1,0 +1,8 @@
+apiVersion: v2
+name: guardrail
+description: Event-driven incident remediation platform with policy guardrails and human approval gates
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"   # Redis runs as a native sidecar
+home: https://github.com/andrewthebeast65/guardrail

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "guardrail.fullname" . }}
+  labels: {{- include "guardrail.selector" . | nindent 4 }} {{- include "guardrail.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "guardrail.config" . | nindent 4 }}
+  policy.yaml: |
+    {{- include "guardrail.policy" . | nindent 4 }}
